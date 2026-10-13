@@ -27,6 +27,7 @@ SERIAL_SUBSCRIPTION_TOPIC = os.getenv(
 class MainArguments(Tap):
     camera: bool = False  # Enable Camera
     robot_type: Literal["serial", "dummy"] = "serial"  # comunication type
+    data_format: Literal["json", "keyvalue"] = "json"  # formato del topic de datos (keyvalue: InOrbit)
 
 
 args = MainArguments().parse_args()
@@ -56,6 +57,7 @@ with (
                 subscription_info=TopicInfo(
                     topic=SERIAL_SUBSCRIPTION_TOPIC, qos_profile=10
                 ),
+                data_format=args.data_format,
             )
             _ = stack.push(serialNode)
             _ = executor.add_node(serialNode)
@@ -64,14 +66,16 @@ with (
             _ = executor.add_node(
                 stack.push(
                     DummyListener(
-                        TopicInfo(topic=SERIAL_SUBSCRIPTION_TOPIC, qos_profile=10)
+                        TopicInfo(topic=SERIAL_SUBSCRIPTION_TOPIC, qos_profile=10),
+                        reply_info=TopicInfo(topic=SERIAL_PUBLISH_TOPIC, qos_profile=10),
                     )
                 )
             )
             _ = executor.add_node(
                 stack.push(
                     DummyPublisher(
-                        TopicInfo(topic=SERIAL_PUBLISH_TOPIC, qos_profile=10)
+                        TopicInfo(topic=SERIAL_PUBLISH_TOPIC, qos_profile=10),
+                        data_format=args.data_format,
                     )
                 )
             )

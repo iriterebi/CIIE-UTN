@@ -2,8 +2,8 @@
 
 ROS 2 node that owns the serial connection to the Arduino. It handles both directions:
 
-- **Arduino → InOrbit:** reads lines from serial, publishes to `/inorbit/custom_data` as `data_dummy=<value>`
-- **InOrbit → Arduino:** subscribes to `/inorbit/custom_command`, writes received commands to serial
+- **Arduino → agent:** reads serial lines and publishes one JSON `MruvTelemetry` snapshot per line to `/inorbit/custom_data` (or `modo=… tension_g=… pwm=…` with `DATA_FORMAT=keyvalue`, for InOrbit). The firmware's `commands=` announcement is published as JSON `KnownCapabilities`.
+- **Agent → Arduino:** subscribes to `/inorbit/custom_command` (JSON `RobotCommand` / `CapabilitiesRequest`, see `packages/contract`) and writes the translated command to serial.
 
 ## 1. Find your serial port
 
