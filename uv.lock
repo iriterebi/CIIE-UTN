@@ -308,6 +308,7 @@ name = "ciie-remote-lab-native"
 version = "0.1.0"
 source = { virtual = "services/PiSystemAgent" }
 dependencies = [
+    { name = "ciie-remote-lab-contract" },
     { name = "opencv-python-headless" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -324,6 +325,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ciie-remote-lab-contract", editable = "packages/contract" },
     { name = "opencv-python-headless", specifier = ">=4.10.0" },
     { name = "pydantic", specifier = ">=2.11.10" },
     { name = "pydantic-settings", specifier = ">=2.13.1" },

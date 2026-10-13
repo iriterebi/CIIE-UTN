@@ -73,6 +73,15 @@ class TestParseMessage:
 
         assert result is None
 
+    def test_request_sin_id_se_descarta(self):
+        strategy = _make_strategy()
+        assert strategy._parse_message('{"jsonrpc": "2.0", "method": "start"}') is None
+
+    def test_request_valido_se_entrega_como_dict_del_contrato(self):
+        strategy = _make_strategy()
+        assert strategy._parse_message('{"jsonrpc": "2.0", "method": "start", "id": 1, "x": 2}') == {
+            "method": "start", "id": 1, "params": {}, "jsonrpc": "2.0"}
+
 
 class TestHeartbeatWatchdog:
     def test_sin_ping_de_la_api_fuerza_reconexion(self, monkeypatch):

@@ -1,76 +1,45 @@
 """Controlador ROS 2 del robot (IPC interno de la Pi vía DDS).
 
-Expone la misma interfaz duck-typed que `RobotMockController`, pero publica/suscribe
-topics ROS 2:
+Expone la misma interfaz duck-typed que `RobotMockController`, sobre el wire del
+contrato (`contract.ros`):
 
-- publica los comandos como `std_msgs/String` en `command_topic`
-  (default `inorbit/custom_command`),
-- se suscribe a `data_topic` (default `inorbit/custom_data`) para recibir telemetría
-  en formato `Key=Value`.
+- publica `AgentMessage` (JSON en `std_msgs/String`) en `command_topic`:
+  `RobotCommand` o `CapabilitiesRequest`;
+- se suscribe a `data_topic`, donde el driver publica `DriverMessage`: telemetría
+  (snapshot completo, reemplaza al anterior) o capabilities.
 
-El agente ROS contraparte es *fire-and-forget*: no devuelve una respuesta por comando.
-`send_command()` sólo valida y publica (levanta si el comando es inválido o si no hay
-conexión); `read_response()` bloquea hasta que llegue algo por `data_topic` (una
-telemetría o, cuando el payload empieza con `commands=`, el redescubrimiento de
-comandos) y `None` es la señal de parada.
-
-`rclpy` se importa de forma **diferida** dentro de `connect()` para que el módulo se
-pueda importar (y el modo demo/tests corran) sin tener ROS 2 instalado.
+Sin `KnownCapabilities` del driver se rechaza todo comando. `connect()` pide las
+capabilities; `request_capabilities()` (para `capabilities.get`) espera la respuesta del
+driver con timeout. No hay reintentos en segundo plano.
 """
 
 import logging
 import queue
-from typing import Any
+import threading
 
-import rclpy  # import diferido: requiere entorno ROS 2 sourceado
+import rclpy  # requiere entorno ROS 2 sourceado (en el host, conftest instala stubs)
+from pydantic import ValidationError
 from rclpy.executors import Executor
 from rclpy.node import Node
 from rclpy.publisher import Publisher
 from std_msgs.msg import String
 
+from contract.commands import KnownCapabilities, RobotCapabilities, RobotCommand, UnknownCapabilities
+from contract.robot import RobotStatus
+from contract.ros import AgentMessage, CapabilitiesRequest, DriverMessage
+from contract.telemetry import Telemetry
+from contract.wire import adapter
+
 from ..domain import AtomicVar
-from .responses import (
-    CommandsDescriptionRobotResponse,
-    InvalidCommandError,
-    RobotCommandRecord,
-    RobotResponse,
-    parse_commands,
-)
+from .responses import CommandsDescriptionRobotResponse, InvalidCommandError, RobotResponse
 
 logger = logging.getLogger(__name__)
 
 
-def parse_key_value(data: str) -> dict[str, str]:
-    """Parsea un string de telemetría `Key=Value` en un dict.
-
-    Lenient: acepta uno o varios pares separados por espacios, comas o punto y coma.
-    Ej: `"base=90, mano=10"` → `{"base": "90", "mano": "10"}`.
-    Los fragmentos sin `=` se ignoran.
-    """
-
-    result: dict[str, str] = {}
-    for token in data.replace(",", " ").replace(";", " ").split():
-        if "=" in token:
-            key, _, value = token.partition("=")
-            key = key.strip()
-            if key:
-                result[key] = value.strip()
-    return result
-
 class Ros2Controller:
     """Wrappea un nodo rclpy con la interfaz duck-typed del controlador del robot."""
 
-    # deprecated
-    robot_commands: RobotCommandRecord
-
-    def __init__(
-        self,
-        *,
-        node_name: str,
-        command_topic: str,
-        data_topic: str,
-        rclExecutor: Executor
-    ):
+    def __init__(self, *, node_name: str, command_topic: str, data_topic: str, rclExecutor: Executor):
         self.node_name: str = node_name
         self.command_topic: str = command_topic
         self.data_topic: str = data_topic
@@ -78,71 +47,81 @@ class Ros2Controller:
 
         self._node: Node | None = None
         self._publisher: Publisher[String] | None = None
-
-        self._latest_status: AtomicVar[dict[str, str]] = AtomicVar({})
-
         self._connected: bool = False
 
-        self.logger: logging.Logger = logging.getLogger(__name__)
-        self.robot_commands = RobotCommandRecord([])
+        self._telemetry: AtomicVar[Telemetry | None] = AtomicVar(None)
+        self._capabilities: AtomicVar[KnownCapabilities | None] = AtomicVar(None)
+        self._capabilities_reply: AtomicVar[RobotCapabilities | None] = AtomicVar(None)
+        self._capabilities_event: threading.Event = threading.Event()
 
+        self.logger: logging.Logger = logging.getLogger(__name__)
         self._robot_responses: queue.Queue[RobotResponse | None] = queue.Queue()
 
     def connect(self):
-        # Resetear la cola es necesario para sobrevivir un segundo connect() tras un
-        # disconnect(): disconnect() llama a stop_reading(), así que si ya había
-        # habido uno antes (el ciclo normal: strategy.stop() lo llama explícito y
-        # LUEGO disconnect()), ese segundo None queda huérfano. Sin este reset, el
-        # próximo read_response() del ciclo nuevo devolvería ese None huérfano en vez
-        # de la telemetría real (Finding 1 — ver fix report de Task 4).
+        # Resetear la cola sobrevive un segundo connect() tras disconnect(): el None de
+        # disconnect() quedaría huérfano (Finding 1).
         self._robot_responses = queue.Queue()
+        self._telemetry.set(None)
+        self._capabilities.set(None)
+        self._capabilities_reply.set(None)
 
         self._node = Node(self.node_name)
         self._publisher = self._node.create_publisher(String, self.command_topic, 10)
         _ = self._node.create_subscription(String, self.data_topic, self._on_data, 10)
-
         _ = self.rclExecutor.add_node(self._node)
-
         self._connected = True
 
         self.logger.info(
             "Ros2Controller conectado (node=%s, domain=%s, command_topic=%s, data_topic=%s)",
-            self.node_name,
-            self._node.context.get_domain_id(),
-            self.command_topic,
-            self.data_topic,
+            self.node_name, self._node.context.get_domain_id(), self.command_topic, self.data_topic,
         )
+        # Puede perderse si DDS aún no hizo match con el driver: lo cubre el próximo
+        # capabilities.get del front.
+        self._publish(CapabilitiesRequest())
+
+    def _publish(self, message: AgentMessage) -> None:
+        assert self._publisher is not None
+        msg = String()
+        msg.data = adapter(AgentMessage).dump_json(message).decode()
+        self._publisher.publish(msg)
 
     def _on_data(self, msg: String):
-        """Callback de telemetría (corre en el thread de spin). Solo actualiza snapshot.
-
-        Nunca debe propagar: una excepción aquí sale por `rclpy.spin`, que `_spin`
-        trata como fin normal, y el spin se detendría para siempre mientras
-        `_connected` sigue en True (telemetría muerta con el agente aparentando salud).
-        """
+        """Callback del topic de datos (thread de spin). Nunca propaga: una excepción
+        acá saldría por el executor y cortaría el spin con `_connected` en True."""
         try:
-            self.logger.debug("Telemetría recibida: %s", msg)
-
-            if msg.data.startswith("commands="):
-                self.robot_commands = parse_commands(msg.data)
-                self._robot_responses.put(CommandsDescriptionRobotResponse(self.robot_commands))
-            else:
-                parsed = parse_key_value(msg.data)
-                if parsed:
-                    self._latest_status.mutate(lambda status : (status | parsed))
+            message = adapter(DriverMessage).validate_json(msg.data)
+        except ValidationError:
+            self.logger.warning("Mensaje del driver inválido, se descarta: %r", msg.data)
+            return
         except Exception:
-            self.logger.exception("Error procesando telemetría: %r", msg.data)
+            self.logger.exception("Error procesando mensaje del driver: %r", msg.data)
+            return
+
+        try:
+            match message:
+                case KnownCapabilities():
+                    previous = self._capabilities.get()
+                    self._capabilities.set(message)
+                    self._capabilities_reply.set(message)
+                    self._capabilities_event.set()
+                    if message != previous:
+                        self._robot_responses.put(CommandsDescriptionRobotResponse(message))
+                case UnknownCapabilities():
+                    self._capabilities_reply.set(message)
+                    self._capabilities_event.set()
+                case _:
+                    self._telemetry.set(message)
+        except Exception:
+            self.logger.exception("Error procesando mensaje del driver: %r", msg.data)
 
     def disconnect(self):
         self.stop_reading()
-
         if self._node is not None:
             try:
                 _ = self.rclExecutor.remove_node(self._node)
                 self._node.destroy_node()
             except Exception:
                 self.logger.exception("destroy_node falló")
-
         self._connected = False
         self.logger.info("Ros2Controller desconectado")
 
@@ -153,20 +132,32 @@ class Ros2Controller:
     def __exit__(self, exc_type, exc_value, traceback):
         self.disconnect()
 
-    def send_command(self, command: str):
+    def request_capabilities(self, timeout: float = 2.0) -> RobotCapabilities | None:
+        """Capabilities del driver: cache si ya son conocidas; si no, las pide y espera
+        hasta `timeout`. None = el driver no contestó (o no hay conexión)."""
+        known = self._capabilities.get()
+        if known is not None:
+            return known
         if not self._connected or self._publisher is None:
-            raise ConnectionError(
-                "Ros2Controller no conectado. Llama a connect() primero."
-            )
+            return None
+        self._capabilities_event.clear()
+        self._capabilities_reply.set(None)
+        self._publish(CapabilitiesRequest())
+        if not self._capabilities_event.wait(timeout):
+            return None
+        return self._capabilities_reply.get()
 
-        if not self.robot_commands.valid(command):
-            self.logger.warning("Comando inválido: %s", command)
-            raise InvalidCommandError(f"comando desconocido: {command}")
-
-        msg = String()
-        msg.data = command
-        self._publisher.publish(msg)
-        self.logger.info("Comando publicado en %s: %s", self.command_topic, command)
+    def send_command(self, cmd: RobotCommand):
+        if not self._connected or self._publisher is None:
+            raise ConnectionError("Ros2Controller no conectado. Llama a connect() primero.")
+        capabilities = self._capabilities.get()
+        if capabilities is None:
+            raise InvalidCommandError("el robot todavía no anunció sus comandos")
+        if not capabilities.accepts(cmd):
+            self.logger.warning("Comando inválido: %s", cmd)
+            raise InvalidCommandError(f"comando desconocido: {cmd.name}")
+        self._publish(cmd)
+        self.logger.info("Comando publicado en %s: %s", self.command_topic, cmd)
 
     def read_response(self) -> RobotResponse | None:
         """Bloquea hasta que el robot emita algo. None = señal de parada."""
@@ -180,19 +171,13 @@ class Ros2Controller:
         self.logger.info("Publicando secuencia de comandos...")
         for command in commands:
             if command:
-                self.send_command(command)
+                self.send_command(RobotCommand(name=command))
 
-    def get_status(self) -> dict[str, Any]:
-        """Retorna el último estado de telemetría recibido por DDS."""
-        connected = bool(
-            self._connected and rclpy.ok()
+    def get_status(self) -> RobotStatus:
+        """Último snapshot de telemetría recibido por DDS."""
+        return RobotStatus(
+            status="online" if (self._connected and rclpy.ok()) else "disconnected",
+            mock=False,
+            node=self.node_name,
+            telemetry=self._telemetry.get(),
         )
-
-        telemetry = dict(self._latest_status.get())
-
-        return {
-            "status": "online" if connected else "disconnected",
-            "mock": False,
-            "node": self.node_name,
-            "telemetry": telemetry,
-        }

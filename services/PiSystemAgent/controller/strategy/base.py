@@ -13,7 +13,10 @@ from typing import Any, override
 
 from pydantic import ValidationError
 
-from ..json_rpc import JsonRpcCommand, dispatch, to_jsonrpc
+from contract.jsonrpc import JsonRpcRequest
+from contract.wire import adapter
+
+from ..json_rpc import dispatch, to_wire
 from ..robot.responses import RobotResponse, StatusRobotResponse
 
 class State(StrEnum):
@@ -190,7 +193,7 @@ class OutboxLocalStrategy(LocalStrategy, ABC):
         `ValidationError` hacia el `TaskGroup` de `MicroCore`.
         """
         try:
-            command = JsonRpcCommand.model_validate(message)
+            command = adapter(JsonRpcRequest).validate_python(message)
         except ValidationError:
             logger.warning("Frame no es un comando JSON-RPC válido, se descarta: %r", message)
             return
@@ -200,7 +203,7 @@ class OutboxLocalStrategy(LocalStrategy, ABC):
     async def receive(self) -> Any:
         """Único punto de traducción a JSON-RPC."""
         resp = await self._outbox.get()
-        return to_jsonrpc(resp).model_dump(mode="json")
+        return to_wire(resp)
 
     @override
     def get_telemetry_enabled(self) -> bool:

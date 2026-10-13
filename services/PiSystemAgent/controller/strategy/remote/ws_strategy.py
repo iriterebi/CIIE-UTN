@@ -15,6 +15,9 @@ from websockets.exceptions import ConnectionClosed, InvalidURI
 
 from pydantic import ValidationError
 
+from contract.jsonrpc import JsonRpcRequest
+from contract.wire import adapter
+
 from ..base import Strategy, State
 from ...server.server_service import ServerServices, RobotCredentials
 from ...json_rpc import parse_command
@@ -210,18 +213,18 @@ class WsStrategy(Strategy):
         Retorna el comando como dict, o None si no es parseable.
 
         Un frame inválido (JSON mal formado o que no cumple el schema de
-        `JsonRpcCommand`) se descarta devolviendo `None`, igual que el JSON mal
+        `JsonRpcRequest`) se descarta devolviendo `None`, igual que el JSON mal
         formado: construir y devolver una respuesta de error acá era código
         inalcanzable por construcción — este canal (`receive()`) sólo entrega
         comandos, nunca viaja de vuelta a la API, y lo único que lograba era que
         `local.send()` reventara con `ValidationError` al intentar validar esa
-        respuesta de error como si fuera un `JsonRpcCommand`, tumbando el agente.
+        respuesta de error como si fuera un `JsonRpcRequest`, tumbando el agente.
         """
         try:
             data = raw if isinstance(raw, str) else json.dumps(raw)
             command = parse_command(data)
             logger.info("Comando recibido: %s", command.method)
-            return command.model_dump(mode="json")
+            return adapter(JsonRpcRequest).dump_python(command, mode="json")
 
         except ValidationError as e:
             logger.warning("Comando JSON-RPC inválido, se descarta: %s", e)

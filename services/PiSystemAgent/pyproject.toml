@@ -11,7 +11,11 @@ dependencies = [
     "requests>=2.32.5",
     "websockets>=15.0",
     "opencv-python-headless>=4.10.0",
+    "ciie-remote-lab-contract",
 ]
+
+[tool.uv.sources]
+ciie-remote-lab-contract = { workspace = true }
 
 [dependency-groups]
 dev = [

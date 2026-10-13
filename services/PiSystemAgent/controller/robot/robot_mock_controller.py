@@ -1,47 +1,43 @@
 import logging
 import queue
 import random
-from typing import Any
 
-from .responses import (
-    CommandsDescriptionRobotResponse,
-    InvalidCommandError,
-    LiteralRobotCommand,
-    RobotCommandRecord,
-    RobotResponse,
-    StrRobotResponse,
-    ToggleRobotCommand,
+from contract.commands import (
+    KnownCapabilities, LiteralCommandDescriptor, RobotCapabilities, RobotCommand,
+    ToggleCommandDescriptor,
+)
+from contract.robot import RobotStatus
+from contract.telemetry import ArmTelemetry
+
+from .responses import CommandsDescriptionRobotResponse, InvalidCommandError, RobotResponse, StrRobotResponse
+
+MOCK_CAPABILITIES = KnownCapabilities(
+    kind="arm",
+    commands=[
+        ToggleCommandDescriptor(
+            meta_name="play",
+            true=LiteralCommandDescriptor(command="start"),
+            false=LiteralCommandDescriptor(command="stop"),
+        ),
+        LiteralCommandDescriptor(command="restart"),
+    ],
 )
 
 
 class RobotMockController:
-    """Robot simulado. Replica el contrato real, validación de comandos incluida,
-    para que el modo demo ejercite de verdad el autodescubrimiento."""
+    """Robot simulado (brazo de 7 servos). Replica el contrato real, validación de
+    comandos incluida, para que el modo demo ejercite las capabilities."""
 
     def __init__(self):
         self.logger = logging.getLogger(__name__)
-        self.logger.warning(
-            "RobotMockController is active. No physical robot commands will be sent."
-        )
-
-        self.robot_commands: RobotCommandRecord = RobotCommandRecord([
-            ToggleRobotCommand("play", "start", "stop"),
-            LiteralRobotCommand("restart"),
-        ])
+        self.logger.warning("RobotMockController is active. No physical robot commands will be sent.")
         self._responses: queue.Queue[RobotResponse | None] = queue.Queue()
 
     def connect(self):
-        # Resetear la cola es necesario para sobrevivir un segundo connect() tras un
-        # disconnect(): disconnect() llama a stop_reading(), así que si ya había
-        # habido uno antes (el ciclo normal: strategy.stop() lo llama explícito y
-        # LUEGO disconnect()), ese segundo None queda huérfano. Sin este reset, el
-        # próximo connect() encolaría los descriptores detrás del huérfano y el
-        # primer read_response() del ciclo nuevo devolvería None en vez de los
-        # descriptores (Finding 1 — ver fix report de Task 4).
+        # Resetear la cola sobrevive un segundo connect() tras disconnect() (Finding 1).
         self._responses = queue.Queue()
-        # Publicar los descriptores al conectar imita al agente real, que los manda
-        # por telemetría apenas arranca.
-        self._responses.put(CommandsDescriptionRobotResponse(self.robot_commands))
+        # Anunciar al conectar imita al driver real, que publica sus capabilities al arrancar.
+        self._responses.put(CommandsDescriptionRobotResponse(MOCK_CAPABILITIES))
         self.logger.info("Mock robot connected (no-op).")
 
     def disconnect(self):
@@ -55,12 +51,14 @@ class RobotMockController:
     def __exit__(self, exc_type, exc_value, traceback):
         self.disconnect()
 
-    def send_command(self, command: str):
-        if not self.robot_commands.valid(command):
-            self.logger.warning("Comando inválido: %s", command)
-            raise InvalidCommandError(f"comando desconocido: {command}")
+    def request_capabilities(self, timeout: float = 2.0) -> RobotCapabilities:
+        return MOCK_CAPABILITIES
 
-        self.logger.info("Mock robot received command: %s", command)
+    def send_command(self, cmd: RobotCommand):
+        if not MOCK_CAPABILITIES.accepts(cmd):
+            self.logger.warning("Comando inválido: %s", cmd)
+            raise InvalidCommandError(f"comando desconocido: {cmd.name}")
+        self.logger.info("Mock robot received command: %s", cmd)
         self._responses.put(StrRobotResponse("OK"))
 
     def read_response(self) -> RobotResponse | None:
@@ -73,20 +71,18 @@ class RobotMockController:
         self.logger.info("Mock robot executing command sequence (simulated):")
         for command in commands:
             if command:
-                self.send_command(command)
+                self.send_command(RobotCommand(name=command))
 
-    def get_status(self) -> dict[str, Any]:
-        """Retorna estado simulado del robot mock."""
-        return {
-            "status": "online",
-            "mock": True,
-            "sensors": {
-                "base": random.randint(0, 180),
-                "cuerpo": random.randint(0, 180),
-                "hombro": random.randint(0, 180),
-                "brazo": random.randint(0, 180),
-                "antebrazo_1": random.randint(0, 180),
-                "antebrazo_2": random.randint(0, 180),
-                "mano": random.randint(0, 180),
-            },
-        }
+    def get_status(self) -> RobotStatus:
+        def servo() -> int:
+            return random.randint(0, 180)
+
+        return RobotStatus(
+            status="online",
+            mock=True,
+            node=None,
+            telemetry=ArmTelemetry(
+                base=servo(), cuerpo=servo(), hombro=servo(), brazo=servo(),
+                antebrazo_1=servo(), antebrazo_2=servo(), mano=servo(),
+            ),
+        )

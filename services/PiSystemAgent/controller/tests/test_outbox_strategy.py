@@ -8,12 +8,14 @@ from typing import Any, override
 
 import pytest
 
+from contract.commands import KnownCapabilities, RobotCommand
+from contract.robot import RobotStatus
+
 import controller.strategy.base as base_module
 from controller.robot.responses import (
     SENT_ACK,
     CommandsDescriptionRobotResponse,
     InvalidCommandError,
-    RobotCommandRecord,
     RobotResponse,
     StrRobotResponse,
 )
@@ -37,14 +39,17 @@ class FakeRobot:
         """Simula output espontáneo del robot."""
         self._q.put(resp)
 
-    def send_command(self, command: str) -> None:
-        if self.valid_commands is not None and command not in self.valid_commands:
-            raise InvalidCommandError(f"comando desconocido: {command}")
-        self.sent.append(command)
+    def send_command(self, cmd: RobotCommand) -> None:
+        if self.valid_commands is not None and cmd.name not in self.valid_commands:
+            raise InvalidCommandError(f"comando desconocido: {cmd.name}")
+        self.sent.append(cmd.name)
 
     def execute_sequence(self, commands: list[str]) -> None:
         for c in commands:
-            self.send_command(c)
+            self.send_command(RobotCommand(name=c))
+
+    def request_capabilities(self, timeout: float = 2.0) -> KnownCapabilities:
+        return KnownCapabilities(kind="fake", commands=[])
 
     def read_response(self) -> RobotResponse | None:
         result = self._q.get()
@@ -54,8 +59,8 @@ class FakeRobot:
     def stop_reading(self) -> None:
         self._q.put(None)
 
-    def get_status(self) -> dict[str, Any]:
-        return {"status": "online", "mock": True}
+    def get_status(self) -> RobotStatus:
+        return RobotStatus(status="online", mock=True, node=None, telemetry=None)
 
 
 class FakeStrategy(OutboxLocalStrategy):
@@ -84,14 +89,13 @@ def test_send_emits_dispatch_response_with_id():
     async def scenario():
         strat = FakeStrategy()
         await strat.start()
-        await strat.send({"jsonrpc": "2.0", "method": "move",
-                          "params": {"command": "base=90"}, "id": 7})
+        await strat.send({"jsonrpc": "2.0", "method": "base", "params": {"value": 90}, "id": 7})
         msg = await asyncio.wait_for(strat.receive(), 2.0)
         await strat.stop()
         return strat, msg
 
     strat, msg = asyncio.run(scenario())
-    assert strat._robot.sent == ["base=90"]
+    assert strat._robot.sent == ["base"]
     assert msg["id"] == 7
     assert msg["result"]["status"] == "ok"
     assert msg["result"]["response"] == SENT_ACK
@@ -109,12 +113,12 @@ def test_send_invalid_command_emits_error_with_id():
 
     msg = asyncio.run(scenario())
     assert msg["id"] == 3
-    assert msg["result"] is None
+    assert "result" not in msg
     assert msg["error"]["code"] == -32602
 
 
 def test_send_malformed_message_is_dropped_not_raised():
-    """Fix 3 (harden `send()`): un frame que no valida contra `JsonRpcCommand`
+    """Fix 3 (harden `send()`): un frame que no valida contra `JsonRpcRequest`
     (ej. lo que produciría un `_parse_message` de `WsStrategy` sin este fix, o
     cualquier otro frame malformado) debe descartarse con un log, nunca escapar
     como `ValidationError` hacia el `TaskGroup` de `MicroCore` — mismo invariante
@@ -157,7 +161,7 @@ def test_command_descriptors_arrive_as_notifications():
     async def scenario():
         strat = FakeStrategy()
         await strat.start()
-        strat._robot.emit(CommandsDescriptionRobotResponse(RobotCommandRecord([])))
+        strat._robot.emit(CommandsDescriptionRobotResponse(KnownCapabilities(kind="fake", commands=[])))
         msg = await asyncio.wait_for(strat.receive(), 2.0)
         await strat.stop()
         return msg

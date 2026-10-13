@@ -1,183 +1,33 @@
-"""Vocabulario de dominio del robot: descriptores de comandos y respuestas.
+"""Vocabulario interno del agente: lo que sale del robot antes de traducirse a JSON-RPC.
 
-Vive aparte de los controladores porque los dos (`ros2_controller`,
-`robot_mock_controller`) y el adapter `json_rpc` lo comparten.
-Antes estaba dentro de `ros2_controller.py`, lo que acoplaba el mock al
-módulo de ROS 2.
+Los descriptores de comandos y las capabilities viven en el contrato
+(`contract.commands`); acá sólo quedan las respuestas y los errores de dominio.
 
-Regla de correlación: el TIPO decide el sobre JSON-RPC.
-`DispatchOkRobotResponse`/`DispatchErrorRobotResponse` son el resultado de despachar
-un comando del usuario y llevan `request_id`; todo lo demás es output espontáneo del
-robot y sale como notification.
+Regla de correlación: el TIPO decide el sobre JSON-RPC. `DispatchOk`/`DispatchError`/
+`Capabilities` son el resultado de un request del usuario y llevan `request_id`; todo
+lo demás es output espontáneo del robot y sale como notification.
 """
 
-import logging
-import re
-from typing import Any, Final, override
+from typing import Final, override
 
-logger = logging.getLogger(__name__)
+from contract.commands import KnownCapabilities, RobotCapabilities
+from contract.robot import RobotStatus
 
-# Payload por defecto del ack de despacho. Ni el Arduino ni el agente ROS 2 confirman
-# ejecución, así que lo único afirmable es que el comando salió.
+# Payload por defecto del ack de despacho: lo único afirmable es que el comando salió.
 SENT_ACK = "mensaje enviado"
 
 
 class InvalidCommandError(ValueError):
-    """El comando no matchea ningún descriptor publicado por el robot."""
+    """El comando no matchea ninguna capability anunciada por el robot (o no hay anuncio)."""
 
 
-class RobotCommand:
-    def valid(self, command: Any) -> bool:  # pyright: ignore[reportAny, reportUnusedParameter]
-        ...
-
-    def toDict(self) -> dict[str, Any]: ...
-
-
-class LiteralRobotCommand(RobotCommand):
-    def __init__(self, command: Any) -> None:
-        super().__init__()
-
-        self.command: str = command
-
-    @override
-    def valid(self, command: Any) -> bool:
-        return command == self.command  # pyright: ignore[reportAny]
-
-    @override
-    def toDict(self) -> dict[str, Any]:
-        return {"_type": "literal", "command": self.command}
-
-
-class ToggleRobotCommand(RobotCommand):
-    def __init__(
-        self, command_name: str, command_true: str, command_false: str
-    ) -> None:
-        super().__init__()
-        self.command_true: LiteralRobotCommand = LiteralRobotCommand(command_true)
-        self.command_false: LiteralRobotCommand = LiteralRobotCommand(command_false)
-        self.command_name: str = command_name
-
-    @override
-    def valid(self, command: Any) -> bool:
-        return self.command_true.valid(command) or self.command_false.valid(command)
-
-    @override
-    def toDict(self) -> dict[str, Any]:
-        return {
-            "_type": "toggle",
-            "mets_name": self.command_name,
-            "true": self.command_true.toDict(),
-            "false": self.command_false.toDict(),
-        }
-
-
-class TypedRobotCommand(RobotCommand):
-    def __init__(self, command_name: str, type_descriptor: str) -> None:
-        super().__init__()
-
-        self.type_descriptor: str = type_descriptor
-        self.command_name: str = command_name
-
-    @override
-    def valid(self, command: Any) -> bool:
-        match self.type_descriptor:
-            case "uint":
-                # bool es subclase de int: no lo aceptamos como entero.
-                if isinstance(command, bool):
-                    return False
-                if isinstance(command, int):
-                    return command >= 0
-                if isinstance(command, str):
-                    try:
-                        return int(command) >= 0
-                    except ValueError:
-                        return False
-                return False
-            case _:
-                return False
-
-    @override
-    def toDict(self) -> dict[str, Any]:
-        return {
-            "_type": "typed-literal",
-            "command": self.command_name,
-            "type": self.type_descriptor,
-        }
-
-
-class RobotCommandRecord:
-    commands: Final[list[RobotCommand]]
-
-    def __init__(self, commands: list[RobotCommand]) -> None:
-        self.commands = commands
-
-    def valid(self, command: Any) -> bool:
-        # Sin descriptores todavía (el agente ROS aún no publicó `commands=`) no hay
-        # contra qué validar: se deja pasar en vez de rechazar todo al arrancar.
-        if not self.commands:
-            return True
-
-        for c in self.commands:
-            if c.valid(command):
-                return True
-
-        return False
-
-    def toList(self) -> list[dict[str, Any]]:
-        return [c.toDict() for c in self.commands]
-
-
-
-def parse_commands(serialiced: str) -> RobotCommandRecord:
-    commands_literals = serialiced[len("commands=") :].split(",")
-    command_regexp = r"^(<(?P<descriptor>[a-z_:|]+)>)?(?P<meta_command>[a-z_]+)$"
-    descriptor_regexp = r"(?P<classifier>[a-z]+)\:(?P<arg>[-a-z_|]+)"
-
-    commands: list[RobotCommand] = []
-
-    for command in commands_literals:
-        m = re.search(command_regexp, command)
-        if m is None:
-            continue
-
-        meta_command = m.group("meta_command")
-        descriptor = m.group("descriptor")
-        if descriptor is None:
-            commands.append(LiteralRobotCommand(meta_command))
-            continue
-
-        m2 = re.search(descriptor_regexp, descriptor)
-        if m2 is None:
-            # invalid command
-            continue
-
-        clasifier = m2.group("classifier")
-        args = m2.group("arg")
-
-        match clasifier:
-            case "toggle":
-                s = args.split("|")
-                # `toggle` exige exactamente dos literales no vacíos (`<toggle:a|b>`);
-                # cualquier otra forma es un descriptor inválido y se descarta.
-                if len(s) != 2 or not all(s):
-                    logger.warning("Descriptor toggle inválido: %s", command)
-                    continue
-                commands.append(ToggleRobotCommand(meta_command, s[0], s[1]))
-            case "type":
-                commands.append(TypedRobotCommand(meta_command, args))
-            case _:
-                pass
-
-    return RobotCommandRecord(commands)
+class CapabilitiesUnavailableError(Exception):
+    """El driver no respondió el pedido de capabilities a tiempo (o no hay driver)."""
 
 
 class RobotResponse:
-    """Algo que sale del robot hacia el usuario.
-
-    `request_id` es el valor que se copia al campo `id` del sobre JSON-RPC, no el
-    criterio para elegir el sobre: eso lo decide el tipo concreto (ver `to_jsonrpc`).
-    Sólo las subclases de despacho lo setean.
-    """
+    """Algo que sale del robot hacia el usuario. `request_id` sólo lo setean las
+    respuestas a un request."""
 
     request_id: Final[str | int | None]
 
@@ -190,7 +40,7 @@ class RobotResponse:
 
 
 class StrRobotResponse(RobotResponse):
-    """Output crudo del robot (una línea del Arduino, un mensaje suelto)."""
+    """Output crudo del robot (ej. el "OK" del mock)."""
 
     text: Final[str]
 
@@ -204,26 +54,33 @@ class StrRobotResponse(RobotResponse):
 
 
 class CommandsDescriptionRobotResponse(RobotResponse):
-    """Los descriptores de comandos que el robot publicó (autodescubrimiento)."""
+    """El robot anunció capabilities nuevas → notification `command.update`."""
 
-    commands: Final[RobotCommandRecord]
+    capabilities: Final[KnownCapabilities]
 
-    def __init__(self, commands: RobotCommandRecord) -> None:
+    def __init__(self, capabilities: KnownCapabilities) -> None:
         super().__init__()
-        self.commands = commands
-
-    def toList(self) -> list[dict[str, Any]]:
-        return self.commands.toList()
+        self.capabilities = capabilities
 
 
 class StatusRobotResponse(RobotResponse):
-    """Snapshot de telemetría. Lo produce el loop periódico, no el robot."""
+    """Snapshot de estado. Lo produce el loop periódico, no el robot."""
 
-    status: Final[dict[str, Any]]
+    status: Final[RobotStatus]
 
-    def __init__(self, status: dict[str, Any]) -> None:
+    def __init__(self, status: RobotStatus) -> None:
         super().__init__()
         self.status = status
+
+
+class CapabilitiesRobotResponse(RobotResponse):
+    """Resultado de `capabilities.get` (known o unknown) → JsonRpcSuccess."""
+
+    capabilities: Final[RobotCapabilities]
+
+    def __init__(self, request_id: str | int, capabilities: RobotCapabilities) -> None:
+        super().__init__(request_id)
+        self.capabilities = capabilities
 
 
 class DispatchOkRobotResponse(RobotResponse):
@@ -235,7 +92,7 @@ class DispatchOkRobotResponse(RobotResponse):
 
     def __init__(
         self,
-        request_id: str | int | None,
+        request_id: str | int,
         method: str,
         detail: str = SENT_ACK,
         commands_count: int | None = None,
@@ -251,14 +108,12 @@ class DispatchOkRobotResponse(RobotResponse):
 
 
 class DispatchErrorRobotResponse(RobotResponse):
-    """El comando no se pudo despachar: inválido, o falló el transporte."""
+    """El request no se pudo atender: inválido, sin capabilities o falló el transporte."""
 
     method: Final[str]
     error: Final[Exception]
 
-    def __init__(
-        self, request_id: str | int | None, method: str, error: Exception
-    ) -> None:
+    def __init__(self, request_id: str | int | None, method: str, error: Exception) -> None:
         super().__init__(request_id)
         self.method = method
         self.error = error
