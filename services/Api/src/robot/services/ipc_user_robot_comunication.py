@@ -12,11 +12,13 @@ import logging
 from typing import Annotated, final
 import functools
 
+from contract.control import Ping
+from contract.jsonrpc import ErrorCode
+from contract.wire import dump
 from fastapi import Depends
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from ..entities.errors import (
-    JSONRPC_INTERNAL_ERROR,
     SerializableException,
     UserValidationTimeoutException,
     serialise_as_jsonrpc_error,
@@ -83,7 +85,7 @@ class UserToRobotComunication:
             bidirectionalPipe = self.robot_connection_repository.addUserXRobotConnection(userConnection, robotConnection)
 
             async def _send_ping() -> None:
-                await userStreamSource.send_control({"type": "ping"})
+                await userStreamSource.send_control(dump(Ping()))
 
             async def _watch_heartbeat() -> None:
                 try:
@@ -110,7 +112,7 @@ class UserToRobotComunication:
         except SerializableException as e:
             logger.warning("SerializableException: %s", e.to_dict())
             await websocket.send_json(
-                serialise_as_jsonrpc_error(e, message_id=None, code=JSONRPC_INTERNAL_ERROR)
+                serialise_as_jsonrpc_error(e, message_id=None, code=ErrorCode.INTERNAL_ERROR)
             )
             await websocket.close()
         except ExceptionGroup as eg:

@@ -2,6 +2,11 @@ from abc import ABC, abstractmethod
 from typing import Any, Awaitable, Callable, Coroutine, Never, Protocol, final, override
 import asyncio
 import logging
+
+from contract.control import RobotAvailability
+from contract.jsonrpc import ErrorCode, JsonRpcErrorBody, JsonRpcFailure
+from contract.wire import dump
+
 from ..entities import Robot
 from ...auth.entities import User
 
@@ -192,23 +197,17 @@ class UsersXRobotMapType:
                     remove()
                 self._disconnectables = [self.user.on(self._reject_command_while_waiting)]
 
-                await self.user.send({
-                    "status": "robot_disconnected",
-                    "message": "robot desconectado, reconectando...",
-                })
+                await self.user.send(dump(RobotAvailability(status="robot_disconnected", message="robot desconectado, reconectando...")))
 
                 new_robot = await wait_for_robot_reconnect(robot_id, reconnect_timeout)
 
                 if new_robot is None:
-                    await self.user.send({
-                        "status": "robot_unavailable",
-                        "message": "el robot no reconectó a tiempo",
-                    })
+                    await self.user.send(dump(RobotAvailability(status="robot_unavailable", message="el robot no reconectó a tiempo")))
                     raise RobotSideClosed() from e
 
                 self.robot = new_robot
                 self._bind_robot_listeners()
-                await self.user.send({"status": "robot_reconnected"})
+                await self.user.send(dump(RobotAvailability(status="robot_reconnected")))
                 continue
 
             # `RobotConnection.connect()` está anotado `Never`: no debería
@@ -220,11 +219,10 @@ class UsersXRobotMapType:
         """Responde de inmediato con error JSON-RPC en vez de reenviar al
         robot, mientras el pipe espera que el robot reconecte. No toca el
         canal robot (que está muerto/cerrado en este momento)."""
-        await self.user.send({
-            "jsonrpc": "2.0",
-            "error": {"code": -32000, "message": "robot no disponible"},
-            "id": None,
-        })
+        await self.user.send(dump(JsonRpcFailure(
+            error=JsonRpcErrorBody(code=ErrorCode.ROBOT_UNAVAILABLE, message="robot no disponible"),
+            id=message.get("id") if isinstance(message, dict) else None,
+        )))
 
     async def connect(
         self,

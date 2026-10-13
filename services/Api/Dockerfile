@@ -22,6 +22,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Copiar código fuente de la Api
 COPY services/Api/src /app/services/Api/src
 
+# Contratos compartidos: el segundo `uv sync --no-editable` los instala dentro de .venv.
+COPY packages/contract /app/packages/contract
+
 # Instalar el paquete del workspace
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-editable --package ciie-remote-lab-api --no-dev

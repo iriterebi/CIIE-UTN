@@ -49,12 +49,12 @@ class TestDisconnect:
 class TestReceiveData:
     def test_parsea_json_rpc_valido(self):
         ws = _make_ws()
-        ws.receive_text.return_value = '{"method": "move_arm"}'
+        ws.receive_text.return_value = '{"jsonrpc": "2.0", "method": "move_arm", "id": 1, "access_token": "t", "robot_id": "r"}'
         source = UserStreamSource(ws)
 
         result = asyncio.run(source.receive_data())
 
-        assert result == {"method": "move_arm"}
+        assert result == {"method": "move_arm", "id": 1, "params": {}, "jsonrpc": "2.0"}
         ws.send_json.assert_not_awaited()
 
     def test_payload_invalido_no_mata_la_conexion(self):
@@ -63,13 +63,13 @@ class TestReceiveData:
         ws = _make_ws()
         ws.receive_text.side_effect = [
             '{"otra_cosa": 1}',
-            '{"method": "move_arm"}',
+            '{"jsonrpc": "2.0", "method": "move_arm", "id": 2}',
         ]
         source = UserStreamSource(ws)
 
         result = asyncio.run(source.receive_data())
 
-        assert result == {"method": "move_arm"}
+        assert result == {"method": "move_arm", "id": 2, "params": {}, "jsonrpc": "2.0"}
         # Se mandó un error al cliente por el primer mensaje
         assert ws.send_json.await_count == 1
         err = ws.send_json.await_args_list[0].args[0]
@@ -80,17 +80,28 @@ class TestReceiveData:
         ws = _make_ws()
         ws.receive_text.side_effect = [
             'esto no es json',
-            '{"method": "move_arm"}',
+            '{"jsonrpc": "2.0", "method": "move_arm", "id": 2}',
         ]
         source = UserStreamSource(ws)
 
         result = asyncio.run(source.receive_data())
 
-        assert result == {"method": "move_arm"}
+        assert result == {"method": "move_arm", "id": 2, "params": {}, "jsonrpc": "2.0"}
         assert ws.send_json.await_count == 1
         err = ws.send_json.await_args_list[0].args[0]
         assert err["status"] == "error"
         assert "Invalid JSON" in err["message"]
+
+
+    def test_request_sin_id_es_payload_invalido(self):
+        ws = _make_ws()
+        ws.receive_text.side_effect = ['{"jsonrpc": "2.0", "method": "start"}',
+                                       '{"jsonrpc": "2.0", "method": "start", "id": 1}']
+        source = UserStreamSource(ws)
+        result = asyncio.run(source.receive_data())
+        assert result["id"] == 1
+        sent = ws.send_json.await_args_list[0].args[0]
+        assert sent["status"] == "error" and sent["message"].startswith("Invalid payload")
 
 
 class TestSendData:
@@ -108,14 +119,14 @@ class TestReceiveDataPong:
         ws = _make_ws()
         ws.receive_text.side_effect = [
             '{"type": "pong"}',
-            '{"method": "move_arm"}',
+            '{"jsonrpc": "2.0", "method": "move_arm", "id": 2}',
         ]
         pong_received = asyncio.Event()
         source = UserStreamSource(ws, pong_received=pong_received)
 
         result = asyncio.run(source.receive_data())
 
-        assert result == {"method": "move_arm"}
+        assert result == {"method": "move_arm", "id": 2, "params": {}, "jsonrpc": "2.0"}
         assert pong_received.is_set()
         ws.send_json.assert_not_awaited()
 

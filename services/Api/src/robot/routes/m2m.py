@@ -11,15 +11,17 @@ from uuid import UUID as PythonUUID
 from fastapi import APIRouter, Depends, WebSocket
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from jwt import ExpiredSignatureError
-from pydantic import ValidationError
+from contract.control import Ping, Pong
+from contract.wire import dump
 
 from ..entities.robot import Robot, RobotStreamAutentication
 from ..adapters import ProxyStreamSource
+from ..adapters.robot_message import validate_robot_message
 from ..repositories.robot_connection import RobotConnectionRepositoryDep
 from ..repositories.video_relay import VideoRelayRepositoryDep
 from ..services.handshake_service import HandshakeService, HandshakeServiceDep
 from ..services import (
-    RobotServiceDep, RobotRegistrationInput, RobotRegistrationOutput, RobotHandshakeResult, RobotResponse
+    RobotServiceDep, RobotRegistrationInput, RobotRegistrationOutput, RobotHandshakeResult
 )
 from ..utils.heartbeat import HeartbeatTimeoutError, run_heartbeat_watchdog
 
@@ -138,7 +140,7 @@ async def robot_connection(
     pong_received.set()
 
     async def _send_ping() -> None:
-        await _send_json_locked({"type": "ping"})
+        await _send_json_locked(dump(Ping()))
 
     async def _receive_loop() -> None:
         # No usamos `websocket.iter_json()`: internamente atrapa
@@ -153,17 +155,15 @@ async def robot_connection(
         while True:
             message: Any = await websocket.receive_json()  # pyright: ignore[reportAny]
             logger.info("Message received: %s", message)
-            if isinstance(message, dict) and message.get("type") == "pong":
+            if isinstance(message, dict) and message.get("type") == Pong().type:
                 pong_received.set()
                 continue
             if not pipe_active:
                 continue
-            try:
-                validated = RobotResponse.model_validate(message)
-            except ValidationError:
-                logger.warning("Mensaje del robot mal formado, descartando: %s", message)
+            validated = validate_robot_message(message)
+            if validated is None:
                 continue
-            await streamSource.enqueue_data(validated.model_dump(mode="python"))
+            await streamSource.enqueue_data(validated)
 
     disconnect_reason = "clean_close"
     try:

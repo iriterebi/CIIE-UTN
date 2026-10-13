@@ -12,6 +12,3 @@ from ..entities import (
     RobotApprovalInput as RobotApprovalInput,
     RobotHandshakeResult as RobotHandshakeResult
 )
-from ..entities.json_rpc_commands import (
-    RobotResponse as RobotResponse
-)
