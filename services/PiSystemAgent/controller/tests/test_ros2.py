@@ -176,6 +176,18 @@ def test_commands_rejected_until_capabilities_arrive(monkeypatch):
     assert published == [REQUEST, {"name": "start", "params": {}, "message": "command"}]
 
 
+def test_unknown_capabilities_invalidate_cached_known(monkeypatch):
+    published, hooks = _install_fake_ros(monkeypatch)
+    ctrl = _controller()
+    ctrl.connect()
+    _feed(hooks, CAPS_JSON)
+    ctrl.send_command(RobotCommand(name="start"))
+    _feed(hooks, UNKNOWN_JSON)
+    with pytest.raises(InvalidCommandError):
+        ctrl.send_command(RobotCommand(name="start"))
+    assert len(published) == 2  # request + el primer start
+
+
 def test_send_command_without_connect_raises():
     with pytest.raises(ConnectionError):
         _controller().send_command(RobotCommand(name="start"))

@@ -107,6 +107,8 @@ class Ros2Controller:
                     if message != previous:
                         self._robot_responses.put(CommandsDescriptionRobotResponse(message))
                 case UnknownCapabilities():
+                    # Sin anuncio válido el agente rechaza todo comando: invalida la cache.
+                    self._capabilities.set(None)
                     self._capabilities_reply.set(message)
                     self._capabilities_event.set()
                 case _:
