@@ -25,6 +25,9 @@ class RobotCommand:
 @export_ts
 @dataclass(frozen=True)
 class LiteralCommandDescriptor:
+    """Comando sin parámetros. `accepts` exige además `params` vacío: es más estricto que
+    la spec, deliberadamente."""
+
     command: str
     _type: Literal["literal"] = "literal"
 

@@ -65,7 +65,7 @@ user ws >--[UserStreamSource]-- UserConnection --[pipe]--> RobotConnection --[Pr
 
 ## Deuda técnica pendiente
 
-- Validación profunda del payload (más allá de `RRobotCommand`)
+- Validación profunda del payload (más allá del `JsonRpcRequest` de `packages/contract`)
 - Verificación del `access_token` per-sesión
 - Replanteo de `UserRobotAccessSession`
 - Implementar backpressure real con `on_idle_changed`

@@ -42,7 +42,7 @@ src/
 ├── robot/                             # Módulo de robots
 │   ├── entities/                      # Modelos de dominio, DTOs, excepciones, constantes
 │   │   ├── robot.py                   # Robot SQLModel (tabla: robots) + DTOs + RobotStatus enum + RobotStreamAutentication
-│   │   ├── json_rpc_commands.py       # Modelos: RRobotCommand, RobotResponse, UserWsAuthentication
+│   │   ├── json_rpc_commands.py       # Modelo UserWsAuthentication (comandos/respuestas: modelos de packages/contract)
 │   │   └── errors.py                 # Excepciones serializables + códigos de error JSON-RPC
 │   ├── adapters/                      # Implementaciones concretas de StreamSource (ver Arquitectura de Comunicación)
 │   │   ├── user_stream_source.py      # UserStreamSource — adapta WS del usuario a StreamSource (valida payload)

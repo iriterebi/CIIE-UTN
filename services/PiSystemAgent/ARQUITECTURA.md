@@ -64,17 +64,19 @@ degradaría todo resultado de despacho a notification.
 `RobotMockController` y `Ros2Controller` comparten la misma
 firma:
 
-- `send_command(command: str) -> None` — valida y despacha; levanta
+- `send_command(cmd: RobotCommand) -> None` — valida contra las capabilities y despacha; levanta
   `InvalidCommandError` / `ConnectionError` / `OSError`; nunca acumula una respuesta.
 - `read_response() -> RobotResponse | None` — bloquea hasta tener output; `None` es la
   señal de parada.
 - `stop_reading() -> None` — desbloquea un `read_response()` pendiente; idempotente.
 - `execute_sequence(commands) -> None` — sólo envía, nunca lee.
-- más `connect()`, `disconnect()`, `get_status()`.
+- `request_capabilities(timeout=2.0) -> RobotCapabilities | None` — capabilities del robot
+  (cache o pedido al driver).
+- `get_status() -> RobotStatus`, más `connect()`, `disconnect()`.
 
-El contrato es uniforme en firma, no en validación: sólo `RobotMockController` (con un
-`RobotCommandRecord` seedeado a mano) y `Ros2Controller` (poblado por lo que publica el
-agente ROS real) tienen descriptores contra los cuales validar.
+Ambos validan contra capabilities del contrato (`packages/contract`): el mock con
+`MOCK_CAPABILITIES` fijas y `Ros2Controller` con las que anuncia el driver; sin anuncio (o
+con `UnknownCapabilities`) rechaza todo comando con `InvalidCommandError`.
 
 ### Orden de apagado
 

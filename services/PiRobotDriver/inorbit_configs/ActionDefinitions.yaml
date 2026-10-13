@@ -1,3 +1,5 @@
+# TODO: este "1" crudo ya no es compatible con el wire actual: el driver solo acepta JSON
+# AgentMessage (packages/contract) en /inorbit/custom_command y descarta el resto.
 apiVersion: v0.1
 kind: ActionDefinition
 metadata:

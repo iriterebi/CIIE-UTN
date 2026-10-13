@@ -7,9 +7,11 @@ ROS 2 agent that integrates with the InOrbit platform. Publishes sensor data fro
 | Component | Description |
 |---|---|
 | `agent/serial_scraper/scraper.py` | Reads serial data from Arduino, publishes to InOrbit; also receives commands from InOrbit and writes them to serial |
-| `agent/dummmy/listener.py` | Minimal test node — subscribes to `/inorbit/custom_command` and logs/writes to serial |
+| `agent/dummy/listener.py` | Minimal test node — subscribes to `/inorbit/custom_command`, logs each command and answers capability requests; does not write to serial |
 | `agent/camera/camera_node.py` | Captures USB camera frames and publishes them as ROS `Image` messages |
-| `agent/dummmy/publisher.py` | Dummy data publisher for testing (no hardware needed) |
+| `agent/dummy/publisher.py` | Dummy publisher (no hardware needed): publishes `contract` JSON telemetry on the data topic |
+
+> **TODO — InOrbit actions:** the actions in `inorbit_configs/ActionDefinitions.yaml` publish a raw `"1"` to `/inorbit/custom_command`. The driver now only accepts JSON `AgentMessage`s (`packages/contract`), so it discards that payload: InOrbit actions are not compatible with the current wire format.
 
 ## Docker
 

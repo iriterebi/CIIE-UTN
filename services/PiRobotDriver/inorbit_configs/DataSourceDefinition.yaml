@@ -7,5 +7,5 @@ spec:
   label: Data Dummy
   source:
     keyValue:
-      key: data_dummy
+      key: valor
   timeline: {}

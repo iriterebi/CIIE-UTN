@@ -72,7 +72,7 @@ class Config(BaseSettings):
     ros2_data_topic: str = Field(
         default='/inorbit/custom_data',
         validation_alias=AliasChoices('ros2_data_topic'),
-        description="Topic ROS 2 de telemetría Key=Value que se suscribe (Ros2Strategy)"
+        description="Topic del que se leen telemetría y capabilities del driver (Ros2Strategy)"
     )
 
     ros2_domain_id: int = Field(
