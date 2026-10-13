@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { RobotState, SocketStatus } from "../composables/useRobotSocket";
+import type { SocketStatus } from "../composables/useRobotSocket";
+import type { RobotStatus } from "../contract/generated";
 import KeyValueMap from './KeyValueMap.vue'
 
 defineOptions({
@@ -8,16 +9,17 @@ defineOptions({
 })
 
 
-export interface RobotStatus {
-    state: RobotState;
+export interface RobotStatusProps {
+    state: RobotStatus | null;
     status: SocketStatus;
 }
 
-const props = defineProps<RobotStatus>();
+const props = defineProps<RobotStatusProps>();
 
-const  robotState = computed(() => {
-  const { sensors, ...rest } = props.state
-  return { sensors, rest }
+const robotState = computed(() => {
+  if (props.state === null) return { telemetry: {}, rest: {} }
+  const { telemetry, ...rest } = props.state
+  return { telemetry: (telemetry ?? {}) as Record<string, unknown>, rest: rest as Record<string, unknown> }
 })
 
 </script>
@@ -38,14 +40,14 @@ const  robotState = computed(() => {
             <KeyValueMap :map="robotState.rest" />
         </article>
         <article>
-            <h4>Sensors</h4>
-            <KeyValueMap id="sensors" :map="robotState.sensors" />
+            <h4>Telemetría</h4>
+            <KeyValueMap id="telemetry" :map="robotState.telemetry" />
         </article>
     </div>
 </template>
 
 <style>
-#sensors {
+#telemetry {
     font-family: monospace;
     background-color: #111827;
     padding: 0.5rem 1rem;

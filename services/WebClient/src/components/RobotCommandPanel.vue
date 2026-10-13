@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineEmits, defineProps, ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { SocketStatus } from '../composables/useRobotSocket';
 
 const props = defineProps<{
