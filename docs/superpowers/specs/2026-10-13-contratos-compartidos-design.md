@@ -51,34 +51,6 @@ como `pydantic.dataclasses`. El trabajo tiene tres partes:
 Los tres servicios Python importan el paquete. El WebClient (TS) consume tipos generados desde el JSON
 Schema del contrato.
 
-## Fuera de alcance (TODOs registrados)
-
-- **Evaluar `key=value` como contrato Driver ↔ Agente.** Por ahora es solo un formato de salida opcional
-  del driver, pensado para InOrbit, y el agente no lo consume.
-- **Contratos de auth** (nice-to-have). Incluye:
-  - registro y handshake HTTP, y `AccessToken`;
-  - el challenge `send_credentials`;
-  - las credenciales WS, tanto m2m como de usuario;
-  - `success auth` y sus errores;
-  - los campos `access_token`/`robot_id` que el front manda en cada comando.
-
-  Nada de esto cambia de forma ni entra al paquete.
-- **Responder `JsonRpcFailure` ante un request inválido que llega a la Pi.** Hoy se descarta con un log, y
-  se mantiene así.
-- **Generar la UI de comandos a partir de las capabilities.** El front las pide y las guarda, pero el panel
-  sigue con sus botones fijos y su input libre.
-- **El tipo declarado de `motor_speed`.** El firmware lo declara `uint` y acepta un float entre 0 y 10. El
-  agente valida lo que se declara (`uint`). Para mandar decimales hay que cambiar la declaración en `lab2`,
-  que es otro repo; queda como aviso para quien mantenga ese firmware.
-- **El campo `in` de la línea `t=`** (la fuerza enviada, de 0 a 10) no se agrega a `MruvTelemetry`, porque
-  ningún consumidor lo usa.
-- **Versionado del contrato.** No hay `CONTRACT_VERSION`: los despliegues son siempre totales.
-- **Topics y QoS de ROS** no entran al paquete. Cada servicio conserva sus defaults y sus variables de
-  entorno.
-- **Chequeo de desalineación del `.ts` generado.** Se genera sin chequeo automático.
-- **Lo que no cruza servicios:** el Unix socket CLI ↔ core (`PiSystemAgent/controller/type_defs.py`, es
-  interno de la Pi) y el video (bytes JPEG).
-
 ## Decisiones
 
 | Tema | Decisión | Motivo |
@@ -666,3 +638,31 @@ Ningún callback ni loop propaga excepciones por un mensaje inválido.
   - el docstring de `ros2_controller.py` (formato de telemetría y capabilities).
 - **README del paquete.** El paquete lleva `README.md` y `README.es.md`. Ahí se indica que hay que correr
   `make contract.ts` después de tocar algo marcado con `export_ts`, y se describe el flujo de capabilities.
+
+## Fuera de alcance (TODOs registrados)
+
+- **Evaluar `key=value` como contrato Driver ↔ Agente.** Por ahora es solo un formato de salida opcional
+  del driver, pensado para InOrbit, y el agente no lo consume.
+- **Contratos de auth** (nice-to-have). Incluye:
+  - registro y handshake HTTP, y `AccessToken`;
+  - el challenge `send_credentials`;
+  - las credenciales WS, tanto m2m como de usuario;
+  - `success auth` y sus errores;
+  - los campos `access_token`/`robot_id` que el front manda en cada comando.
+
+  Nada de esto cambia de forma ni entra al paquete.
+- **Responder `JsonRpcFailure` ante un request inválido que llega a la Pi.** Hoy se descarta con un log, y
+  se mantiene así.
+- **Generar la UI de comandos a partir de las capabilities.** El front las pide y las guarda, pero el panel
+  sigue con sus botones fijos y su input libre.
+- **El tipo declarado de `motor_speed`.** El firmware lo declara `uint` y acepta un float entre 0 y 10. El
+  agente valida lo que se declara (`uint`). Para mandar decimales hay que cambiar la declaración en `lab2`,
+  que es otro repo; queda como aviso para quien mantenga ese firmware.
+- **El campo `in` de la línea `t=`** (la fuerza enviada, de 0 a 10) no se agrega a `MruvTelemetry`, porque
+  ningún consumidor lo usa.
+- **Versionado del contrato.** No hay `CONTRACT_VERSION`: los despliegues son siempre totales.
+- **Topics y QoS de ROS** no entran al paquete. Cada servicio conserva sus defaults y sus variables de
+  entorno.
+- **Chequeo de desalineación del `.ts` generado.** Se genera sin chequeo automático.
+- **Lo que no cruza servicios:** el Unix socket CLI ↔ core (`PiSystemAgent/controller/type_defs.py`, es
+  interno de la Pi) y el video (bytes JPEG).
