@@ -140,18 +140,18 @@ Definidas en `.env.defaults` (valores por defecto), sobreescritas por `.env`:
 | `SOCKET_PATH` | Ruta del Unix socket de gestión | `/tmp/robot-controller.sock` |
 | `ROS2_NODE_NAME` | Nombre del nodo rclpy (`Ros2Strategy`) | `labs_remoto_robot` |
 | `ROS2_COMMAND_TOPIC` | Topic donde se publican los comandos (`Ros2Strategy`) | `/inorbit/custom_command` |
-| `ROS2_DATA_TOPIC` | Topic de telemetría `Key=Value` que se suscribe (`Ros2Strategy`) | `/inorbit/custom_data` |
+| `ROS2_DATA_TOPIC` | Topic del que se leen telemetría y capabilities del driver (`Ros2Strategy`) | `/inorbit/custom_data` |
 | `ROS2_DOMAIN_ID` | Dominio DDS — debe coincidir con el agente ROS de la Pi (`Ros2Strategy`) | `42` |
 
-> **Ros2Strategy**: comunica con el robot vía ROS 2 (IPC interno de la Pi sobre DDS).
-> Publica los comandos como `std_msgs/String` en `ROS2_COMMAND_TOPIC` y se suscribe a `ROS2_DATA_TOPIC`
-> para la telemetría (formato `Key=Value`, claves `Modo`/`Tension`/`Velocidad`). El agente ROS
-> contraparte (el `serial_scraper` que habla con el Arduino) es *fire-and-forget* (no responde
-> comandos), así que `read_response()` retorna un ack sintético. **Para que los nodos se descubran por
-> DDS, `ROS2_DOMAIN_ID` debe coincidir con el del agente (42).** `Ros2Controller.connect()` lo fija vía
-> `ROS_DOMAIN_ID` (la imagen Docker también lo hornea con `ENV ROS_DOMAIN_ID=42`). `rclpy` **no se
-> instala vía uv**: viene del entorno ROS 2 sourceado, y se importa de forma diferida (no rompe el modo
-> demo sin ROS 2).
+> **Ros2Strategy**: comunica con el robot vía ROS 2 (IPC interno de la Pi sobre DDS) con el
+> wire del contrato (`packages/contract`, módulo `contract.ros`): publica `AgentMessage`
+> (`RobotCommand` / `CapabilitiesRequest`, JSON en `std_msgs/String`) en `ROS2_COMMAND_TOPIC`
+> y se suscribe a `ROS2_DATA_TOPIC`, donde el driver publica `DriverMessage` (telemetría
+> `Telemetry` o `KnownCapabilities`/`UnknownCapabilities`). Sin capabilities anunciadas por el
+> driver se rechaza todo comando; `capabilities.get` (método JSON-RPC reservado) las pide al
+> driver con timeout de 2 s. **`ROS2_DOMAIN_ID` debe coincidir con el del driver (42)**: el
+> dominio lo fija `rclpy.init(domain_id=...)` en `main.py`. `rclpy` **no se instala vía uv**:
+> viene del entorno ROS 2 sourceado (en el host, los tests usan stubs de `conftest.py`).
 
 ## Flujo Principal
 

@@ -28,6 +28,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Copiar código fuente de la Api
 COPY services/PiSystemAgent/controller /app/services/PiSystemAgent/controller
 COPY services/PiSystemAgent/cli /app/services/PiSystemAgent/cli
+# Contratos compartidos: el segundo `uv sync --no-editable` los instala dentro de .venv
+# (el stage final copia .venv, no necesita otro COPY).
+COPY packages/contract ./packages/contract
 
 # Instalar el paquete del workspace
 RUN --mount=type=cache,target=/root/.cache/uv \

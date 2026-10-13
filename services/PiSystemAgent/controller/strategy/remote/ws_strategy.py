@@ -16,7 +16,8 @@ from websockets.exceptions import ConnectionClosed, InvalidURI
 from pydantic import ValidationError
 
 from contract.jsonrpc import JsonRpcRequest
-from contract.wire import adapter
+from contract.control import Ping, Pong
+from contract.wire import adapter, dump
 
 from ..base import Strategy, State
 from ...server.server_service import ServerServices, RobotCredentials
@@ -201,10 +202,10 @@ class WsStrategy(Strategy):
         except (json.JSONDecodeError, TypeError):
             return False
 
-        if not (isinstance(data, dict) and data.get("type") == "ping"):
+        if not (isinstance(data, dict) and data.get("type") == Ping().type):
             return False
 
-        await self._ws.send(json.dumps({"type": "pong"}))  # type: ignore[union-attr]  # pyright: ignore[reportOptionalMemberAccess]
+        await self._ws.send(json.dumps(dump(Pong())))  # type: ignore[union-attr]  # pyright: ignore[reportOptionalMemberAccess]
         return True
 
     def _parse_message(self, raw: Any) -> dict[str, Any] | None:

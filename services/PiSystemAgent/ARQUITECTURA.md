@@ -15,7 +15,7 @@
 - **micro core** (asyncio, main thread): enrutador puro — mueve mensajes en formato interno entre adapters, no transforma datos. Cada adapter traduce entre su protocolo externo y el formato interno. Conecta dos strategies y el socket de gestión
 - **strategy local**: módulo de conexión con el robot. Intercambiable. Hoy hay dos implementaciones en `strategy/local/` (el serial directo al Arduino se eliminó: el Arduino lo maneja el agente ROS de PiRobotDriver):
   - `MockStrategy` — sin hardware (modo demo).
-  - `Ros2Strategy` — IPC ROS 2 sobre DDS: daemon thread con `rclpy.spin()`, publica comandos en `inorbit/custom_command` y suscribe telemetría `Key=Value` en `inorbit/custom_data` (`rclpy` con import diferido). El agente ROS contraparte es fire-and-forget (no responde comandos).
+  - `Ros2Strategy` — IPC ROS 2 sobre DDS: daemon thread con `rclpy.spin()`, publica comandos en `inorbit/custom_command` y suscribe telemetría y capabilities en `inorbit/custom_data`, con JSON del contrato (`contract.ros`) (`rclpy` con import diferido).
 - **strategy remoto** (WS por defecto): módulo de conexión con la API. Corre en asyncio del core. Intercambiable (alternativa futura: MQTT)
 - **Unix Socket**: interfaz de gestión (start/stop/status). Solo gestión, no datos
 - **cli**: proceso separado, se conecta al core a través del socket. Habilita que el core corra como daemon (systemd, etc.)
