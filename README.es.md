@@ -43,7 +43,7 @@ Para una descripción detallada de la arquitectura del sistema, flujos de comuni
 | `services/Arduino/` | Activo | Firmware del robot (control de brazo con 7 servos) |
 | `services/WebClient/` | Activo | Frontend Vue 3 + TypeScript + PicoCSS |
 | `services/Proxy/` | Activo | Reverse proxy nginx — punto de entrada único del servidor de despliegue |
-| `packages/` | Activo | Paquetes compartidos (vacío por ahora) |
+| `packages/contract/` | Activo | Contratos de datos compartidos (pydantic.dataclasses) |
 | `quadlets/` | Activo | Deploy de producción con Podman Quadlets — archivos de systemd, script de deploy |
 | `ros_tryouts/` | Activo | Workspace ROS 2 para gestión de robots |
 | `Documents/` | Activo | Documentación general del sistema |

@@ -43,7 +43,7 @@ For a detailed description of the system architecture, communication flows, data
 | `services/Arduino/` | Active | Robot firmware (7-servo arm control) |
 | `services/WebClient/` | Active | Vue 3 + TypeScript + PicoCSS frontend |
 | `services/Proxy/` | Active | nginx reverse proxy — single entry point for the deployment server |
-| `packages/` | Active | Shared packages (empty for now) |
+| `packages/contract/` | Active | Shared data contracts (pydantic.dataclasses) |
 | `quadlets/` | Active | Production deployment with Podman Quadlets — systemd unit files, deploy script |
 | `ros_tryouts/` | Active | ROS 2 workspace for robot management |
 | `Documents/` | Active | General system documentation |

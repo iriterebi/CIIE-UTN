@@ -18,7 +18,7 @@ Proyecto universitario (CIIE) para el control remoto de robots en laboratorios. 
 - **services/Arduino/**: Firmware nativo del brazo robótico (control de 7 servos)
 - **services/Db/**: Esquema PostgreSQL 17.5, migraciones (dbmate) y datos semilla
 - **services/Proxy/**: Configuración de nginx como reverse proxy principal. En dev se instala en el host; en prod corre containerizado via quadlet. Punto de entrada para todo el tráfico — proxea la SPA, API y rutas WS, restringe rutas internas (`/m2m`) a intranet
-- **packages/**: Paquetes compartidos entre servicios (vacío por ahora)
+- **packages/contract/**: contratos de datos compartidos entre Api, PiSystemAgent y PiRobotDriver; genera los tipos TS del WebClient (`make contract.ts`)
 - **quadlets/**: Configuración de deploy de producción con Podman Quadlets. Incluye archivos `.container`, `.network`, `.volume` y el script `deploy.sh` para compilar localmente y desplegar via SSH
 - **ros_tryouts/**: Workspace ROS 2 experimental del otro equipo. **No tocar** — solo referencia
 - **Documents/**: Documentación general del sistema, investigaciones cerradas
@@ -85,7 +85,7 @@ ROS 2 **no es** el bus de comunicación API↔robot. Tras el refactor en `raspi-
 │   │   └── Dockerfile        # nginx:alpine con config de producción
 │   ├── WebClient/            # Frontend Vue 3 + TypeScript + PicoCSS (activo)
 │   └── Arduino/              # Firmware del robot (activo)
-├── packages/                 # Paquetes compartidos (vacío por ahora)
+├── packages/contract/        # Contratos de datos compartidos (pydantic.dataclasses) — ver su README
 ├── quadlets/                 # Deploy de producción con Podman Quadlets (activo)
 │   ├── *.container           # Definición de cada servicio
 │   ├── *.network, *.volume   # Red y volúmenes
