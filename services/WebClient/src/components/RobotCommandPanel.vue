@@ -7,13 +7,27 @@ const props = defineProps<{
   messages: Record<string, unknown>[] | Readonly<Record<string, unknown>[]>,
 }>()
 
-const emit = defineEmits<{ send: [method: string], clear: [] }>()
+const emit = defineEmits<{ send: [method: string, params?: Record<string, unknown>], clear: [] }>()
 
 const method = ref('')
 
+const invalidInput = ref(false)
+
+// Formato: `nombre [valor]`. Con valor numérico se envía `params: { value }`.
 function send() {
-  if (!method.value.trim()) return
-  emit('send', method.value.trim())
+  const [name, rawValue, ...rest] = method.value.trim().split(/\s+/)
+  if (!name) return
+  if (rawValue === undefined) {
+    emit('send', name)
+  } else {
+    const value = Number(rawValue)
+    if (rest.length > 0 || !Number.isFinite(value)) {
+      invalidInput.value = true
+      return
+    }
+    emit('send', name, { value })
+  }
+  invalidInput.value = false
   method.value = ''
 }
 
@@ -37,9 +51,10 @@ const reversed = computed(() => Array.from(props.messages).reverse().slice(0, 5)
 
     <form @submit.prevent="send">
       <fieldset role="group">
-        <input v-model="method" placeholder="Comando (ej: move_arm)" :disabled="status !== 'connected'" />
+        <input v-model="method" placeholder="Comando [valor] (ej: motor_speed 5)" :aria-invalid="invalidInput || undefined" :disabled="status !== 'connected'" />
         <button type="submit" :disabled="status !== 'connected'">Enviar</button>
       </fieldset>
+      <small v-if="invalidInput">Formato: nombre [valor numérico]</small>
     </form>
 
     <div>

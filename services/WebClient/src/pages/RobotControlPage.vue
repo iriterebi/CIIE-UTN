@@ -66,7 +66,7 @@ onUnmounted(() => {
     id="robot-command-pallete"
         :status="status"
         :messages="messages"
-        @send="sendCommand"
+        @send="(method, params) => sendCommand(method, params)"
         @clear="clearMessagesHistory"
     />
 </section>
