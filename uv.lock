@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 members = [
     "ciie-remote-lab",
     "ciie-remote-lab-api",
+    "ciie-remote-lab-contract",
     "ciie-remote-lab-native",
     "ciie-remote-lab-robot-driver",
 ]
@@ -282,6 +283,25 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.0.0" }]
+
+[[package]]
+name = "ciie-remote-lab-contract"
+version = "0.1.0"
+source = { editable = "packages/contract" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.12" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.3.0" }]
 
 [[package]]
 name = "ciie-remote-lab-native"

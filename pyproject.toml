@@ -8,7 +8,8 @@ dependencies = []
 members = [
     "services/Api",
     "services/PiSystemAgent",
-    "services/PiRobotDriver"
+    "services/PiRobotDriver",
+    "packages/contract",
 ]
 exclude = []
 
@@ -25,7 +26,8 @@ dev = [
 include = [
     "services/Api",
     "services/PiSystemAgent",
-    "services/PiRobotDriver"
+    "services/PiRobotDriver",
+    "packages/contract",
 ]
 exclude = [
     "**/__pycache__",
