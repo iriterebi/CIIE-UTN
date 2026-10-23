@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from agent.domain.mruv_protocol import (
-    INITIAL_TELEMETRY, command_to_serial, next_telemetry, parse_commands,
+    DEFAULT_COMMANDS, INITIAL_TELEMETRY, command_to_serial, next_telemetry, parse_commands,
 )
 from contract.commands import (
     KnownCapabilities, LiteralCommandDescriptor, RobotCommand, ToggleCommandDescriptor,
@@ -12,7 +12,7 @@ from contract.commands import (
 )
 from contract.telemetry import Modo, MruvTelemetry
 
-FIRMWARE_ANNOUNCE = "commands=restart,<toggle:start|stop>play,<type:uint>motor_speed"
+FIRMWARE_ANNOUNCE = "commands=restart,<toggle:start|stop>play,<type:ufloat>motor_speed"
 
 
 @pytest.mark.parametrize("line,modo", [
@@ -64,7 +64,7 @@ def test_parse_real_firmware_announcement():
             true=LiteralCommandDescriptor(command="start"),
             false=LiteralCommandDescriptor(command="stop"),
         ),
-        TypedCommandDescriptor(command="motor_speed", type="uint"),
+        TypedCommandDescriptor(command="motor_speed", type="ufloat"),
     ])
 
 
@@ -85,5 +85,10 @@ def test_command_to_serial():
     assert command_to_serial(RobotCommand(name="start"), caps) == "start"
     assert command_to_serial(RobotCommand(name="restart"), caps) == "restart"
     assert command_to_serial(RobotCommand(name="motor_speed", params={"value": 5}), caps) == "5"
+    assert command_to_serial(RobotCommand(name="motor_speed", params={"value": 7.5}), caps) == "7.5"
     assert command_to_serial(RobotCommand(name="play"), caps) is None
     assert command_to_serial(RobotCommand(name="start"), None) is None
+
+
+def test_default_commands_match_firmware_announcement():
+    assert parse_commands(DEFAULT_COMMANDS, kind="mruv") == parse_commands(FIRMWARE_ANNOUNCE, kind="mruv")

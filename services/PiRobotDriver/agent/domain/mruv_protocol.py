@@ -26,6 +26,13 @@ MODO_MAP: dict[str, Modo] = {
 
 INITIAL_TELEMETRY = MruvTelemetry(modo=Modo.LISTO, tension_g=0, pwm=0)
 COMMANDS_PREFIX = "commands="
+# Capabilities asumidas hasta que el firmware envíe su propio anuncio `commands=`.
+DEFAULT_COMMANDS = (
+    COMMANDS_PREFIX
+    + "restart,"  # reinicia todos los valores
+    + "<toggle:start|stop>play,"  # par toggle para iniciar/detener
+    + "<type:ufloat>motor_speed"  # valor [0-10] → PWM (el firmware recorta fuera de rango)
+)
 
 _PWM_RE = re.compile(r"pwm=(\d+)")
 _TENSION_RE = re.compile(r"tension en gramos=(-?\d+)")
@@ -80,6 +87,8 @@ def _parse_item(item: str) -> CommandDescriptor | None:
             return TypedCommandDescriptor(command=meta, type="uint")
         case "type", ["float"]:
             return TypedCommandDescriptor(command=meta, type="float")
+        case "type", ["ufloat"]:
+            return TypedCommandDescriptor(command=meta, type="ufloat")
         case _:
             return None
 

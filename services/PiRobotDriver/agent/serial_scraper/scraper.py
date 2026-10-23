@@ -2,6 +2,8 @@
 
 - Arduino → agente: cada línea de modo/telemetría se publica como un snapshot
   `MruvTelemetry` en el topic de datos; el anuncio `commands=` como `KnownCapabilities`.
+  Al arrancar se publican las capabilities por defecto (`DEFAULT_COMMANDS`) hasta que
+  el firmware anuncie las suyas.
 - Agente → Arduino: `RobotCommand` del topic de comandos se traduce a la línea serial;
   `CapabilitiesRequest` se responde con las capabilities (o `UnknownCapabilities`).
 """
@@ -9,6 +11,9 @@
 from typing import override
 
 import serial
+from contract.commands import KnownCapabilities, UnknownCapabilities
+from contract.ros import CapabilitiesRequest, RobotCommand
+from contract.telemetry import MruvTelemetry
 from pydantic import ValidationError
 from rclpy.node import Node
 from rclpy.publisher import Publisher
@@ -16,15 +21,21 @@ from rclpy.subscription import Subscription
 from rclpy.timer import Timer
 from std_msgs.msg import String
 
-from contract.commands import KnownCapabilities, UnknownCapabilities
-from contract.ros import CapabilitiesRequest, RobotCommand
-from contract.telemetry import MruvTelemetry
-
 from ..domain.mruv_protocol import (
-    COMMANDS_PREFIX, INITIAL_TELEMETRY, command_to_serial, next_telemetry, parse_commands,
+    COMMANDS_PREFIX,
+    DEFAULT_COMMANDS,
+    INITIAL_TELEMETRY,
+    command_to_serial,
+    next_telemetry,
+    parse_commands,
 )
 from ..domain.publisher_info import TopicInfo
-from ..domain.wire import DataFormat, decode_agent_message, encode_driver_message, encode_telemetry
+from ..domain.wire import (
+    DataFormat,
+    decode_agent_message,
+    encode_driver_message,
+    encode_telemetry,
+)
 
 
 class SerialScraper(Node):
@@ -45,10 +56,12 @@ class SerialScraper(Node):
         self.ser: serial.Serial = serial.Serial(serial_port, baud_rate, timeout=1)
         self._data_format: DataFormat = data_format
         self._telemetry: MruvTelemetry = INITIAL_TELEMETRY
-        self._capabilities: KnownCapabilities | None = None
+        # Default hasta que el firmware anuncie las suyas (`commands=`), que lo reemplazan.
+        self._capabilities: KnownCapabilities | None = parse_commands(DEFAULT_COMMANDS, kind="mruv")
         _ = self.get_logger().info(
             f"Serial scraper started on {serial_port} at {baud_rate} baud (data_format={data_format})"
         )
+        self._publish(encode_driver_message(self._capabilities))
         self.timer: Timer = self.create_timer(0.1, self.read_serial)
 
     def _publish(self, data: str) -> None:
