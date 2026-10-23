@@ -17,7 +17,7 @@ def test_announces_capabilities_on_connect():
     resp = ctrl.read_response()
     assert isinstance(resp, CommandsDescriptionRobotResponse)
     assert resp.capabilities == MOCK_CAPABILITIES
-    assert [d._type for d in MOCK_CAPABILITIES.commands] == ["toggle", "literal"]
+    assert [d._type for d in MOCK_CAPABILITIES.commands] == ["toggle", "literal", "typed-literal"]
 
 
 def test_request_capabilities_returns_known():
@@ -79,3 +79,13 @@ def test_survives_disconnect_reconnect_cycle():
     ctrl.send_command(RobotCommand(name="start"))
     assert unblocked.wait(timeout=2.0)
     assert isinstance(got[0], StrRobotResponse)
+
+
+def test_mock_accepts_typed_motor_speed():
+    ctrl = RobotMockController()
+    ctrl.connect()
+    _ = ctrl.read_response()  # anuncio de capabilities
+    ctrl.send_command(RobotCommand(name="motor_speed", params={"value": 5}))
+    assert isinstance(ctrl.read_response(), StrRobotResponse)
+    with pytest.raises(InvalidCommandError):
+        ctrl.send_command(RobotCommand(name="motor_speed", params={"value": -1}))

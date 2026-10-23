@@ -4,7 +4,7 @@ import random
 
 from contract.commands import (
     KnownCapabilities, LiteralCommandDescriptor, RobotCapabilities, RobotCommand,
-    ToggleCommandDescriptor,
+    ToggleCommandDescriptor, TypedCommandDescriptor,
 )
 from contract.robot import RobotStatus
 from contract.telemetry import ArmTelemetry
@@ -20,6 +20,7 @@ MOCK_CAPABILITIES = KnownCapabilities(
             false=LiteralCommandDescriptor(command="stop"),
         ),
         LiteralCommandDescriptor(command="restart"),
+        TypedCommandDescriptor(command="motor_speed", type="uint"),
     ],
 )
 
