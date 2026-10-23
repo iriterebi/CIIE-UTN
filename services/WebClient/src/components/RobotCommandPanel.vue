@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, type DeepReadonly } from 'vue';
 import type { SocketStatus } from '../composables/useRobotSocket';
+import type { KnownCapabilities } from '../contract/generated';
+import CapabilityControls from './CapabilityControls.vue';
 
 const props = defineProps<{
   status: SocketStatus
+  capabilities: DeepReadonly<KnownCapabilities> | null
   messages: Record<string, unknown>[] | Readonly<Record<string, unknown>[]>,
 }>()
 
@@ -31,10 +34,6 @@ function send() {
   method.value = ''
 }
 
-function sendCommand(command: string) {
-  emit('send', command)
-}
-
 const reversed = computed(() => Array.from(props.messages).reverse().slice(0, 5))
 
 
@@ -43,11 +42,11 @@ const reversed = computed(() => Array.from(props.messages).reverse().slice(0, 5)
 
 <template>
   <section>
-      <article>
-          <button @click="sendCommand('start')">Iniciar</button>
-          <button @click="sendCommand('stop')">Parar</button>
-          <button @click="sendCommand('restart')">Reiniciar</button>
-      </article>
+    <CapabilityControls
+      :capabilities="capabilities"
+      :disabled="status !== 'connected'"
+      @send="(method, params) => emit('send', method, params)"
+    />
 
     <form @submit.prevent="send">
       <fieldset role="group">

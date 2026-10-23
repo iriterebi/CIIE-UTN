@@ -1,3 +1,4 @@
+import type { DeepReadonly } from 'vue'
 import type { CommandDescriptor, KnownCapabilities } from '../contract/generated'
 
 /** Control de UI derivado de un descriptor de comando del contrato. */
@@ -24,7 +25,7 @@ function toControl(d: CommandDescriptor): CommandControl | null {
 }
 
 /** Controles para las capabilities anunciadas; los descriptores desconocidos se omiten. */
-export function toControls(caps: KnownCapabilities | null): CommandControl[] {
+export function toControls(caps: DeepReadonly<KnownCapabilities> | null): CommandControl[] {
   if (caps === null) return []
   return caps.commands.map(toControl).filter((c): c is CommandControl => c !== null)
 }

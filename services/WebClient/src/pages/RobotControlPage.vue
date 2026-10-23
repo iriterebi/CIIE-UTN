@@ -10,7 +10,7 @@ import VideoStream from '../components/VideoStream.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { status, robotStatus, messages, error, connect, sendCommand, disconnect, clearMessagesHistory, robotState } = useRobotSocket()
+const { status, robotStatus, messages, error, connect, sendCommand, disconnect, clearMessagesHistory, robotState, capabilities } = useRobotSocket()
 
 const robotId = route.params.id as string
 const robotAccessToken = history.state.robotAccessToken as string | undefined
@@ -65,6 +65,7 @@ onUnmounted(() => {
     <RobotCommandPanel
     id="robot-command-pallete"
         :status="status"
+        :capabilities="capabilities"
         :messages="messages"
         @send="(method, params) => sendCommand(method, params)"
         @clear="clearMessagesHistory"
