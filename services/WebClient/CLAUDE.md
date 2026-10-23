@@ -9,6 +9,7 @@ SPA en Vue 3 + TypeScript que consume la API FastAPI. Maneja autenticación, lis
 ```bash
 npm run dev       # Servidor Vite en :5173 (con proxy a API)
 make up_dev       # Docker: nginx en :3000
+npm test          # Tests unitarios (Vitest) — también: make test
 ```
 
 Requiere API + DB corriendo. En dev, Vite proxea `/api` → `http://localhost:8000` y `/ws` para WebSocket.
@@ -40,6 +41,9 @@ src/
 │   ├── useApi.ts            # Fetch wrapper: auth header, JSON + form-urlencoded
 │   └── useRobotSocket.ts    # WebSocket: connect → auth → send/receive
 │
+├── commands/
+│   └── controls.ts          # Capabilities del robot → controles de UI (+ controls.test.ts)
+│
 ├── pages/
 │   ├── LoginPage.vue
 │   ├── RegisterPage.vue
@@ -52,6 +56,7 @@ src/
     ├── NavBar.vue
     ├── RobotCard.vue
     ├── RobotCommandPanel.vue
+    ├── CapabilityControls.vue  # Controles generados desde las capabilities del robot
     └── PendingRobotCard.vue
 ```
 

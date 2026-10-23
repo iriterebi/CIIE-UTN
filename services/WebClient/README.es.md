@@ -18,6 +18,7 @@ Frontend Vue 3 + TypeScript para el proyecto CIIE Labs Remoto. Aplicación de p�
 ```bash
 npm install
 npm run dev       # Servidor Vite en :5173
+npm test          # Tests unitarios (Vitest) — también: make test
 ```
 
 El servidor de Vite hace proxy de `/api` hacia `http://localhost:8000` (API) y `/ws` para conexiones WebSocket. Requiere la API y la base de datos corriendo.
@@ -47,6 +48,8 @@ src/
 ├── composables/
 │   ├── useApi.ts            # Wrapper fetch: headers de auth, JSON + form-urlencoded
 │   └── useRobotSocket.ts    # WebSocket: conectar, auth, enviar comandos, recibir respuestas
+├── commands/
+│   └── controls.ts          # Capabilities del robot → controles de UI (+ controls.test.ts)
 ├── pages/
 │   ├── LoginPage.vue        # Login con usuario y contraseña
 │   ├── RegisterPage.vue     # Formulario de registro
@@ -58,6 +61,7 @@ src/
     ├── NavBar.vue
     ├── RobotCard.vue
     ├── RobotCommandPanel.vue
+    ├── CapabilityControls.vue  # Controles generados desde las capabilities del robot
     └── PendingRobotCard.vue
 ```
 
