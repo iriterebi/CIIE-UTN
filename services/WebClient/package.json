@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "vitest run",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview"
   },
@@ -21,6 +22,7 @@
     "json-schema-to-typescript": "^15.0.4",
     "typescript": "^5.9.3",
     "vite": "^8.0.0",
+    "vitest": "^5.0.5",
     "vue-tsc": "^3.2.5"
   }
 }

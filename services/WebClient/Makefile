@@ -23,6 +23,10 @@ down_dev:			## Detiene el cliente web.
 dev:				## Ejecuta el servidor de desarrollo Vite (sin Docker).
 	npm run dev
 
+.PHONY: test
+test:				## Ejecuta los tests unitarios (Vitest).
+	npm test
+
 .PHONY: help
 help:				## Muestra esta ayuda.
 	@grep -E '^[a-zA-Z_.]+:.*##' $(MAKEFILE_LIST) | \
