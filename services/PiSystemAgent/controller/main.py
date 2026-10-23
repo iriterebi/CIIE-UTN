@@ -18,6 +18,8 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     stream=sys.stdout,
 )
+# websockets en DEBUG vuelca cada frame enviado/recibido (incluidos los JPEG de la cámara)
+logging.getLogger("websockets").setLevel(logging.INFO)
 
 from .config import Config, config
 from .core import MicroCore
