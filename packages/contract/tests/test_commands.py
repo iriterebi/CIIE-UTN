@@ -14,6 +14,7 @@ PLAY = ToggleCommandDescriptor(
 )
 SPEED_UINT = TypedCommandDescriptor(command="motor_speed", type="uint")
 SPEED_FLOAT = TypedCommandDescriptor(command="motor_speed", type="float")
+SPEED_UFLOAT = TypedCommandDescriptor(command="motor_speed", type="ufloat")
 
 
 def test_literal_accepts_only_its_name_without_params():
@@ -45,6 +46,14 @@ def test_typed_uint(cmd, expected):
 @pytest.mark.parametrize("value,expected", [(7.5, True), (5, True), (True, False), ("7.5", False), (float("inf"), False)])
 def test_typed_float(value, expected):
     assert SPEED_FLOAT.accepts(RobotCommand(name="motor_speed", params={"value": value})) is expected
+
+
+@pytest.mark.parametrize("value,expected", [
+    (7.5, True), (5, True), (0, True), (0.0, True),
+    (-0.5, False), (-1, False), (True, False), ("7.5", False), (float("inf"), False), (float("nan"), False),
+])
+def test_typed_ufloat(value, expected):
+    assert SPEED_UFLOAT.accepts(RobotCommand(name="motor_speed", params={"value": value})) is expected
 
 
 def test_known_capabilities_accepts_if_any_descriptor_does():

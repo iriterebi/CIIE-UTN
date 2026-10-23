@@ -85,6 +85,9 @@ export interface ArmTelemetry {
   message: "telemetry";
 }
 /**
+ * Comando sin parámetros. `accepts` exige además `params` vacío: es más estricto que
+ * la spec, deliberadamente.
+ *
  * This interface was referenced by `Contract`'s JSON-Schema
  * via the `definition` "LiteralCommandDescriptor".
  */
@@ -112,7 +115,7 @@ export interface ToggleCommandDescriptor {
  */
 export interface TypedCommandDescriptor {
   command: string;
-  type: "uint" | "float";
+  type: "uint" | "float" | "ufloat";
   _type: "typed-literal";
 }
 /**

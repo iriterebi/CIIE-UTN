@@ -55,7 +55,7 @@ class TypedCommandDescriptor:
     """Comando con un valor: `RobotCommand(name=command, params={"value": v})`."""
 
     command: str
-    type: Literal["uint", "float"]
+    type: Literal["uint", "float", "ufloat"]
     _type: Literal["typed-literal"] = "typed-literal"
 
     def accepts(self, cmd: RobotCommand) -> bool:
@@ -69,6 +69,8 @@ class TypedCommandDescriptor:
                 return isinstance(value, int) and value >= 0
             case "float":
                 return isinstance(value, (int, float)) and math.isfinite(value)
+            case "ufloat":
+                return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
 
 
 type CommandDescriptor = Annotated[
