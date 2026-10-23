@@ -85,7 +85,7 @@ def test_mock_accepts_typed_motor_speed():
     ctrl = RobotMockController()
     ctrl.connect()
     _ = ctrl.read_response()  # anuncio de capabilities
-    ctrl.send_command(RobotCommand(name="motor_speed", params={"value": 5}))
+    ctrl.send_command(RobotCommand(name="motor_speed", params={"value": 7.5}))
     assert isinstance(ctrl.read_response(), StrRobotResponse)
     with pytest.raises(InvalidCommandError):
-        ctrl.send_command(RobotCommand(name="motor_speed", params={"value": -1}))
+        ctrl.send_command(RobotCommand(name="motor_speed", params={"value": -1.5}))

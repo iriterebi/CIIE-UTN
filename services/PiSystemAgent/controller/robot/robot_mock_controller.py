@@ -20,7 +20,7 @@ MOCK_CAPABILITIES = KnownCapabilities(
             false=LiteralCommandDescriptor(command="stop"),
         ),
         LiteralCommandDescriptor(command="restart"),
-        TypedCommandDescriptor(command="motor_speed", type="uint"),
+        TypedCommandDescriptor(command="motor_speed", type="ufloat"),
     ],
 )
 
