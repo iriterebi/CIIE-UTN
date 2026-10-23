@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest'
 import type { CommandDescriptor, KnownCapabilities } from '../contract/generated'
 import { parseValue, toControls } from './controls'
 
-// Lo que manda hoy el serial_scraper (DEFAULT_COMMANDS), tal como llega por el WS.
+// Anuncio tipo MRUV tal como llega por el WS (con motor_speed uint para cubrir ese caso;
+// el firmware real lo anuncia como ufloat).
 const MRUV: KnownCapabilities = {
   kind: 'mruv',
   status: 'known',
@@ -40,6 +41,14 @@ describe('toControls', () => {
     expect(toControls(caps)).toEqual([{ kind: 'value', command: 'gain', valueType: 'float' }])
   })
 
+  test('ufloat se traduce a control de valor ufloat', () => {
+    const caps: KnownCapabilities = {
+      ...MRUV,
+      commands: [{ command: 'motor_speed', type: 'ufloat', _type: 'typed-literal' }],
+    }
+    expect(toControls(caps)).toEqual([{ kind: 'value', command: 'motor_speed', valueType: 'ufloat' }])
+  })
+
   test('ignora descriptores desconocidos sin romper', () => {
     const unknown = { command: 'x', _type: 'macro' } as unknown as CommandDescriptor
     const badTyped = { command: 'y', type: 'int', _type: 'typed-literal' } as unknown as CommandDescriptor
@@ -71,5 +80,17 @@ describe('parseValue', () => {
 
   test.each(['', 'abc', 'Infinity', 'NaN'])('float rechaza %j', (raw) => {
     expect(parseValue(raw, 'float')).toBeNull()
+  })
+
+  test.each([
+    ['7.5', 7.5],
+    ['0', 0],
+    [' 10 ', 10],
+  ])('ufloat acepta %j', (raw, expected) => {
+    expect(parseValue(raw, 'ufloat')).toBe(expected)
+  })
+
+  test.each(['', 'abc', '-0.5', '-1', 'Infinity', 'NaN'])('ufloat rechaza %j', (raw) => {
+    expect(parseValue(raw, 'ufloat')).toBeNull()
   })
 })

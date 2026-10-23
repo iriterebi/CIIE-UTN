@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, type DeepReadonly } from 'vue'
 import type { KnownCapabilities } from '../contract/generated'
-import { parseValue, toControls } from '../commands/controls'
+import { parseValue, toControls, type ValueType } from '../commands/controls'
 
 const props = defineProps<{
   capabilities: DeepReadonly<KnownCapabilities> | null
@@ -12,11 +12,13 @@ const emit = defineEmits<{ send: [method: string, params?: Record<string, unknow
 
 const controls = computed(() => toControls(props.capabilities))
 
+const VALUE_HINTS: Record<ValueType, string> = { uint: 'entero ≥ 0', float: 'número', ufloat: 'número ≥ 0' }
+
 // Indexado por nombre de comando: si llega otro anuncio, un valor no se cruza de comando.
 const drafts = reactive<Record<string, string>>({})
 const invalid = reactive<Record<string, boolean>>({})
 
-function sendValue(command: string, valueType: 'uint' | 'float') {
+function sendValue(command: string, valueType: ValueType) {
   const value = parseValue(drafts[command] ?? '', valueType)
   if (value === null) {
     invalid[command] = true
@@ -47,7 +49,7 @@ function sendValue(command: string, valueType: 'uint' | 'float') {
             v-model="drafts[c.command]"
             type="text"
             :inputmode="c.valueType === 'uint' ? 'numeric' : 'decimal'"
-            :placeholder="`${c.command} (${c.valueType === 'uint' ? 'entero ≥ 0' : 'número'})`"
+            :placeholder="`${c.command} (${VALUE_HINTS[c.valueType]})`"
             :aria-invalid="invalid[c.command] || undefined"
             :disabled="disabled"
           />
