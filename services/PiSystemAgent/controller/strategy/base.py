@@ -102,7 +102,8 @@ class OutboxLocalStrategy(LocalStrategy, ABC):
     """Base de las strategies locales: una cola, tres productores, un consumidor.
 
     Productores: `send()` (resultado del despacho, con id), `_response_loop`
-    (output del robot) y `_telemetry_loop` (snapshot periódico). Consumidor:
+    (output del robot, incluidos los status que el robot empuja al cambiar su
+    telemetría) y `_telemetry_loop` (snapshot periódico, latido). Consumidor:
     `receive()`, único lugar donde se traduce a JSON-RPC.
 
     Las subclases construyen `self._robot` en su `__init__` y sólo implementan los
@@ -292,6 +293,10 @@ class OutboxLocalStrategy(LocalStrategy, ABC):
                 resp = await asyncio.to_thread(self._robot.read_response)
                 if resp is None:  # sentinel de parada
                     return
+                # Status empujado por el robot (ej. Ros2Controller): mismo interruptor
+                # que el loop periódico, para que pause / CLI lo apaguen igual.
+                if isinstance(resp, StatusRobotResponse) and not self._telemetry_enabled:
+                    continue
                 await self._outbox.put(resp)
         except asyncio.CancelledError:
             pass

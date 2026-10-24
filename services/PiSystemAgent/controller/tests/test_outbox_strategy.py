@@ -17,6 +17,7 @@ from controller.robot.responses import (
     CommandsDescriptionRobotResponse,
     InvalidCommandError,
     RobotResponse,
+    StatusRobotResponse,
     StrRobotResponse,
 )
 from controller.strategy.base import OutboxLocalStrategy, State
@@ -168,6 +169,29 @@ def test_command_descriptors_arrive_as_notifications():
 
     msg = asyncio.run(scenario())
     assert msg["method"] == "command.update"
+
+
+def test_pushed_status_respects_telemetry_switch():
+    """El robot puede empujar status al instante (Ros2Controller); con la telemetría
+    deshabilitada (pause / CLI) se descartan igual que el loop periódico se apaga.
+    El resto del output del robot sigue saliendo."""
+    status = RobotStatus(status="online", mock=True, node=None, telemetry=None)
+
+    async def scenario():
+        strat = FakeStrategy()
+        await strat.start()
+        strat._robot.emit(StatusRobotResponse(status))
+        pushed = await asyncio.wait_for(strat.receive(), 2.0)
+        strat.set_telemetry(False)
+        strat._robot.emit(StatusRobotResponse(status))
+        strat._robot.emit(StrRobotResponse("sigue"))
+        after = await asyncio.wait_for(strat.receive(), 2.0)
+        await strat.stop()
+        return pushed, after
+
+    pushed, after = asyncio.run(scenario())
+    assert pushed["method"] == "status.update"
+    assert after["method"] == "robot.output" and after["params"]["data"] == "sigue"
 
 
 def test_stop_terminates_the_response_loop():

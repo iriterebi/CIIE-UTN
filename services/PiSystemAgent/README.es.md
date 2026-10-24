@@ -77,7 +77,7 @@ Definidas en `.env.defaults` (valores por defecto), sobreescritas por `.env`:
 1. Conecta la strategy local (nodo ROS 2 o mock)
 2. `WsStrategy` abre un WebSocket a `/m2m/robot/connect` y se autentica con el JWT
 3. Recibe comandos JSON-RPC 2.0 del WS, los ejecuta en el robot (I/O bloqueante vía `run_in_executor`)
-4. Envía respuestas y status periódico (cada 5s) por el mismo WS
+4. Envía respuestas y status por el mismo WS: al instante ante cada snapshot de telemetría del driver (`Ros2Strategy`) y periódicamente (cada 5s) como latido
 
 Reconexión automática con backoff exponencial (1s → 30s) si se pierde la conexión.
 

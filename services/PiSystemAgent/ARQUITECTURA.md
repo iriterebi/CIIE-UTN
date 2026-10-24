@@ -34,9 +34,12 @@ strategy, alimentada por tres productores y drenada por un único consumidor.
   despacho (con el `id` que traía el comando).
 - `_response_loop` — drena de forma continua el output espontáneo del robot
   (`robot.read_response()`, corrido en un hilo del executor), haya o no un usuario
-  conectado.
+  conectado. `Ros2Controller` encola ahí un `StatusRobotResponse` por cada snapshot de
+  telemetría que llega del driver, así los cambios de estado salen al instante; con la
+  telemetría deshabilitada (`set_telemetry(False)`), el loop los descarta.
 - `_telemetry_loop` — cada `STATUS_INTERVAL_SEC` (5s) encola un snapshot de
-  `robot.get_status()`.
+  `robot.get_status()`. Es un latido: garantiza estado a quien se conecta a mitad de
+  camino aunque no haya cambios.
 
 **Consumidor:** `receive()` es el único punto donde un `RobotResponse` se traduce a un
 sobre JSON-RPC, vía `json_rpc.to_jsonrpc()`.

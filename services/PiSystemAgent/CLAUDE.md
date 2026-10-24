@@ -174,7 +174,7 @@ Definidas en `.env.defaults` (valores por defecto), sobreescritas por `.env`:
 ### 3. Operación
 1. La strategy local conecta el robot (nodo ROS 2 o mock)
 2. La `WsStrategy` lee mensajes JSON-RPC 2.0 del WS y los entrega al core
-3. El core enruta los comandos a la strategy local; las respuestas y la telemetría periódica (cada 5s) vuelven al WS por el mismo camino
+3. El core enruta los comandos a la strategy local; las respuestas y la telemetría vuelven al WS por el mismo camino (con `Ros2Strategy`, cada snapshot del driver se envía al instante; además hay un status periódico cada 5s como latido)
 4. Reconexión automática con backoff exponencial (1s → 30s) si se pierde la conexión WS
 
 ## Archivo `robot-metadata.json`

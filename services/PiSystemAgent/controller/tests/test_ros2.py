@@ -12,7 +12,7 @@ from contract.commands import KnownCapabilities, LiteralCommandDescriptor, Robot
 from contract.telemetry import DummyTelemetry
 
 from ..robot import ros2_controller
-from ..robot.responses import CommandsDescriptionRobotResponse, InvalidCommandError
+from ..robot.responses import CommandsDescriptionRobotResponse, InvalidCommandError, StatusRobotResponse
 from ..robot.ros2_controller import Ros2Controller
 from ..strategy.local.ros2_strategy import Ros2Strategy
 
@@ -137,6 +137,26 @@ def test_telemetry_replaces_snapshot(monkeypatch):
     status = ctrl.get_status()
     assert status.telemetry == DummyTelemetry(valor=30.0)
     assert (status.mock, status.node, status.status) == (False, "test_node", "online")
+
+
+def test_telemetry_emits_status_immediately(monkeypatch):
+    """Cada snapshot del driver sale como status al instante, sin esperar al loop
+    periódico de la strategy (que sólo queda como latido)."""
+    _, hooks = _install_fake_ros(monkeypatch)
+    ctrl = _controller()
+    ctrl.connect()
+    _feed(hooks, TELEMETRY_JSON)
+    _feed(hooks, '{"message":"telemetry","kind":"dummy","valor":30.0}')
+    ctrl.stop_reading()
+    # Cada respuesta lleva SU snapshot, no el último: no se pierden estados intermedios.
+    # Se lee de a una para que, sin encolado, el test falle con el sentinel en vez de colgarse.
+    first = ctrl.read_response()
+    assert isinstance(first, StatusRobotResponse)
+    assert first.status.telemetry == DummyTelemetry(valor=24.5)
+    second = ctrl.read_response()
+    assert isinstance(second, StatusRobotResponse)
+    assert second.status.telemetry == DummyTelemetry(valor=30.0)
+    assert ctrl.read_response() is None
 
 
 @pytest.mark.parametrize("raw", ["valor=24.5", "commands=restart", '{"message":"telemetry","kind":"x"}', "{"])
@@ -270,7 +290,7 @@ def test_reconnect_clears_capabilities_and_requests_again(monkeypatch):
 
 # --- cola de respuestas ---
 
-def test_read_response_blocks_until_capabilities(monkeypatch):
+def test_read_response_blocks_until_driver_message(monkeypatch):
     _, hooks = _install_fake_ros(monkeypatch)
     ctrl = _controller()
     ctrl.connect()
@@ -279,10 +299,9 @@ def test_read_response_blocks_until_capabilities(monkeypatch):
     t.start()
     t.join(timeout=0.2)
     assert t.is_alive()
-    _feed(hooks, TELEMETRY_JSON)  # telemetría: no encola
-    _feed(hooks, CAPS_JSON)       # capabilities nuevas: encola
+    _feed(hooks, TELEMETRY_JSON)  # telemetría: encola un status
     t.join(timeout=2)
-    assert isinstance(got[0], CommandsDescriptionRobotResponse)
+    assert isinstance(got[0], StatusRobotResponse)
 
 
 def test_stop_reading_unblocks_with_none(monkeypatch):

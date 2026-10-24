@@ -6,7 +6,8 @@ contrato (`contract.ros`):
 - publica `AgentMessage` (JSON en `std_msgs/String`) en `command_topic`:
   `RobotCommand` o `CapabilitiesRequest`;
 - se suscribe a `data_topic`, donde el driver publica `DriverMessage`: telemetría
-  (snapshot completo, reemplaza al anterior) o capabilities.
+  (snapshot completo, reemplaza al anterior y se empuja al instante como status) o
+  capabilities.
 
 Sin `KnownCapabilities` del driver se rechaza todo comando. `connect()` pide las
 capabilities; `request_capabilities()` (para `capabilities.get`) espera la respuesta del
@@ -31,7 +32,12 @@ from contract.telemetry import Telemetry
 from contract.wire import adapter
 
 from ..domain import AtomicVar
-from .responses import CommandsDescriptionRobotResponse, InvalidCommandError, RobotResponse
+from .responses import (
+    CommandsDescriptionRobotResponse,
+    InvalidCommandError,
+    RobotResponse,
+    StatusRobotResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +119,9 @@ class Ros2Controller:
                     self._capabilities_event.set()
                 case _:
                     self._telemetry.set(message)
+                    # Push inmediato: el loop periódico de la strategy sólo es latido
+                    # (cada 5 s) y por sí solo retrasaba y colapsaba los cambios de estado.
+                    self._robot_responses.put(StatusRobotResponse(self._status(message)))
         except Exception:
             self.logger.exception("Error procesando mensaje del driver: %r", msg.data)
 
@@ -177,9 +186,12 @@ class Ros2Controller:
 
     def get_status(self) -> RobotStatus:
         """Último snapshot de telemetría recibido por DDS."""
+        return self._status(self._telemetry.get())
+
+    def _status(self, telemetry: Telemetry | None) -> RobotStatus:
         return RobotStatus(
             status="online" if (self._connected and rclpy.ok()) else "disconnected",
             mock=False,
             node=self.node_name,
-            telemetry=self._telemetry.get(),
+            telemetry=telemetry,
         )

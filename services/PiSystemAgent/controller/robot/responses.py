@@ -64,7 +64,8 @@ class CommandsDescriptionRobotResponse(RobotResponse):
 
 
 class StatusRobotResponse(RobotResponse):
-    """Snapshot de estado. Lo produce el loop periódico, no el robot."""
+    """Snapshot de estado. Lo produce el loop periódico de la strategy (latido) y,
+    en `Ros2Controller`, también el controlador en cuanto llega telemetría nueva."""
 
     status: Final[RobotStatus]
 
