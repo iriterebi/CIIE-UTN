@@ -16,12 +16,21 @@
  *
  * ── Serial protocol ────────────────────────────────────────────────────────
  * Baud rate : 9600
- * Format    : ASCII float + '\n'
- * Example   : 7.5
+ * Format    : una línea ASCII por comando, terminada en '\n'
+ * Comandos  : start | stop | restart | <valor> (motor_speed, ej. "7.5")
+ *
+ * Toda línea recibida obtiene una respuesta ANTES de ejecutar nada:
+ *   ack=<comando>               comando válido; se ejecuta a continuación
+ *                               (motor_speed: "ack=motor_speed:7.50", ya recortado)
+ *   error=<comando>:<motivo>    no se ejecuta nada (<comando> es la línea cruda
+ *                               si no se reconoció)
+ * Durante el barrido sólo se acepta stop; el resto responde
+ * "error=<comando>:barrido en curso".
  *
  * ───────────────────────────────────────────────────────────────────────────
  */
 
+#include <math.h>
 #include <stdlib.h>
 
 // ── Pines ──────────────────────────────────────────────────────────────────
@@ -46,11 +55,27 @@ static const long BAUD_RATE = 9600;
 static const uint8_t SERIAL_BUFFER_SIZE = 32;
 char serialBuffer[SERIAL_BUFFER_SIZE];
 uint8_t serialIndex = 0;
+bool serialOverflow = false;   // la línea en curso no entró en el buffer
+bool lastLineTooLong = false;  // la última línea entregada llegó truncada
+
+// ── Comandos ───────────────────────────────────────────────────────────────
+enum Command : uint8_t {
+  CMD_INVALID,
+  CMD_START,
+  CMD_RESTART,
+  CMD_STOP,
+  CMD_MOTOR_SPEED,
+};
 
 
 // ── Prototipos ─────────────────────────────────────────────────────────────
 bool readSerialLine(char* out);
-float parseAndClamp(const char* line);
+Command parseCommand(const char* line, float* value);
+const __FlashStringHelper* commandName(Command cmd);
+void sendAck(Command cmd, float value);
+void sendError(Command cmd, const __FlashStringHelper* reason);
+void sendErrorRaw(const char* line, const __FlashStringHelper* reason);
+float clampInput(float value);
 int mapToPWM(float value);
 
 void setMotorSpeed(int pwm, bool forward = true);
@@ -75,6 +100,25 @@ void setup() {
   Serial.println(F("MRUV motor controller ready"));
   Serial.println(F("Send value [0-10] + newline"));
   digitalWrite(PIN_LASER, HIGH);
+
+  /*
+   * autodescripción de los comandos soportados.
+   *
+   * sigue el siguiente formato:
+   * - literal:             comando
+   * - toggle:              <toggle:comando_1|comando_2>meta_command
+   * - literal tipado:      <type:tipo>comando  (se envía solo el valor, ej. "7.5")
+   *    donde "tipo" puede ser:
+   *        - uint
+   *        - float
+   *        - ufloat  (flotante >= 0)
+   */
+  Serial.println(F(
+    "commands="
+        "restart,"  // comando para reiniciar todos los valores
+        "<toggle:start|stop>play," // par de comandos toggle para iniciar/detener
+        "<type:ufloat>motor_speed"  // valor [0-10] que se mapea a PWM (fuera de rango se recorta)
+  ));
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -86,19 +130,21 @@ void loop() {
     return;
   }
 
-  if (strcmp(line, "start") == 0) {
+  float value = 0.0f;
+  Command cmd = parseCommand(line, &value);
+  if (cmd == CMD_INVALID) {
+    return;  // parseCommand ya respondió error=
+  }
+  sendAck(cmd, value);
+
+  if (cmd == CMD_START) {
     runSweep();
-  } else if (strcmp(line, "restart") == 0) {
+  } else if (cmd == CMD_RESTART) {
     experimentRestart();
-  } else if (strcmp(line, "stop") == 0) {
+  } else if (cmd == CMD_STOP) {
     stopMotor();
     Serial.println(F("motor_stopped"));
   } else {
-    if (line[0] == '-') {
-      Serial.println(F("error=valor negativo no admitido"));
-      return;
-    }
-    float value = parseAndClamp(line);
     int pwm = mapToPWM(value);
     setMotorSpeed(pwm, true);
     int tensionGramos = map(pwm, 80, 255, 50, 250);
@@ -135,13 +181,17 @@ bool readSerialLine(char* out) {
       strcpy(out, serialBuffer);
 
       serialIndex = 0;
+      lastLineTooLong = serialOverflow;
+      serialOverflow = false;
 
       return true;
     }
 
-    // Guardar caracter si hay espacio
+    // Guardar caracter si hay espacio; si no, marcar la línea como truncada
     if (serialIndex < SERIAL_BUFFER_SIZE - 1) {
       serialBuffer[serialIndex++] = c;
+    } else {
+      serialOverflow = true;
     }
   }
 
@@ -149,9 +199,88 @@ bool readSerialLine(char* out) {
 }
 
 // ───────────────────────────────────────────────────────────────────────────
-float parseAndClamp(const char* line) {
+// Valida la línea. Si es inválida responde error= y devuelve CMD_INVALID; si es
+// válida no emite nada: el ack lo emite quien la ejecuta, justo antes de hacerlo.
+Command parseCommand(const char* line, float* value) {
 
-  float value = atof(line);
+  if (lastLineTooLong) {
+    sendErrorRaw(line, F("linea demasiado larga"));
+    return CMD_INVALID;
+  }
+
+  if (line[0] == '\0') {
+    sendErrorRaw(line, F("linea vacia"));
+    return CMD_INVALID;
+  }
+
+  if (strcmp(line, "start") == 0) {
+    return CMD_START;
+  }
+  if (strcmp(line, "restart") == 0) {
+    return CMD_RESTART;
+  }
+  if (strcmp(line, "stop") == 0) {
+    return CMD_STOP;
+  }
+
+  // motor_speed: la línea entera debe ser un número finito y >= 0
+  char* end;
+  double parsed = strtod(line, &end);
+
+  if (end == line) {
+    sendErrorRaw(line, F("comando desconocido"));
+    return CMD_INVALID;
+  }
+  if (*end != '\0' || isnan(parsed) || isinf(parsed)) {
+    sendError(CMD_MOTOR_SPEED, F("valor invalido"));
+    return CMD_INVALID;
+  }
+  if (parsed < 0) {
+    sendError(CMD_MOTOR_SPEED, F("valor negativo no admitido"));
+    return CMD_INVALID;
+  }
+
+  *value = clampInput((float)parsed);
+  return CMD_MOTOR_SPEED;
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+const __FlashStringHelper* commandName(Command cmd) {
+  switch (cmd) {
+    case CMD_START:       return F("start");
+    case CMD_RESTART:     return F("restart");
+    case CMD_STOP:        return F("stop");
+    case CMD_MOTOR_SPEED: return F("motor_speed");
+    default:              return F("");
+  }
+}
+
+void sendAck(Command cmd, float value) {
+  Serial.print(F("ack="));
+  Serial.print(commandName(cmd));
+  if (cmd == CMD_MOTOR_SPEED) {
+    Serial.print(':');
+    Serial.print(value, 2);
+  }
+  Serial.println();
+}
+
+void sendError(Command cmd, const __FlashStringHelper* reason) {
+  Serial.print(F("error="));
+  Serial.print(commandName(cmd));
+  Serial.print(':');
+  Serial.println(reason);
+}
+
+void sendErrorRaw(const char* line, const __FlashStringHelper* reason) {
+  Serial.print(F("error="));
+  Serial.print(line);
+  Serial.print(':');
+  Serial.println(reason);
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+float clampInput(float value) {
 
   if (value < INPUT_MIN) {
     value = INPUT_MIN;
@@ -233,10 +362,19 @@ bool delayWithLaserCheck(int ms) {
       return false;
     }
     char line[SERIAL_BUFFER_SIZE];
-    if (readSerialLine(line) && strcmp(line, "stop") == 0) {
-      stopMotor();
-      Serial.println(F("motor_stopped"));
-      return false;
+    if (readSerialLine(line)) {
+      float value = 0.0f;
+      Command cmd = parseCommand(line, &value);
+      if (cmd == CMD_STOP) {
+        sendAck(cmd, value);
+        stopMotor();
+        Serial.println(F("motor_stopped"));
+        return false;
+      }
+      // Durante el barrido sólo se acepta stop (los inválidos ya respondieron error=)
+      if (cmd != CMD_INVALID) {
+        sendError(cmd, F("barrido en curso"));
+      }
     }
     delay(20);
   }
