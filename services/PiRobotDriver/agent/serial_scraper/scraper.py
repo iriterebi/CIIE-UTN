@@ -97,6 +97,9 @@ class SerialScraper(Node):
             _ = self.get_logger().info(f"Capabilities anunciadas: {raw}")
             return
 
+        # TODO: propagar hacia el agente/UI las respuestas a comandos del firmware. Hoy
+        # `ack=<comando>` se ignora (next_telemetry devuelve None) y `error=<comando>:<motivo>`
+        # sólo queda en este log.
         if raw.startswith("error="):
             _ = self.get_logger().warning(f"Error del firmware: {raw}")
             return
