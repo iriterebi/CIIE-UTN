@@ -17,14 +17,21 @@
  * ── Serial protocol ────────────────────────────────────────────────────────
  * Baud rate : 9600
  * Format    : una línea ASCII por comando, terminada en '\n'
- * Comandos  : start | stop | restart | <valor> (motor_speed, ej. "7.5")
+ * Comandos  : start | stop | restart | robot | <valor> (motor_speed, ej. "7.5")
+ *             Manual de uso con la descripción de cada comando: ../COMANDOS.md
+ *
+ * Identificación: al arrancar el firmware envía "robot=<código>" (ROBOT_CODE). La
+ * Raspi traduce ese código a los comandos aceptados con su robots.toml. Si cambia el
+ * conjunto de comandos, cambia el código (MRUV1 → MRUV2) y se actualizan COMANDOS.md
+ * y robots.toml. La consulta "robot" responde "ack=robot" y "robot=<código>"; se
+ * acepta siempre, también durante el barrido (no toca el motor).
  *
  * Toda línea recibida obtiene una respuesta ANTES de ejecutar nada:
  *   ack=<comando>               comando válido; se ejecuta a continuación
  *                               (motor_speed: "ack=motor_speed:7.50", ya recortado)
  *   error=<comando>:<motivo>    no se ejecuta nada (<comando> es la línea cruda
  *                               si no se reconoció)
- * Durante el barrido sólo se acepta stop; el resto responde
+ * Durante el barrido sólo se aceptan stop y robot; el resto responde
  * "error=<comando>:barrido en curso".
  *
  * Telemetría (la tensión no la calcula el firmware):
@@ -61,6 +68,9 @@ static const int PWM_START = 70;
 
 static const long BAUD_RATE = 9600;
 
+// Código de robot: cambiarlo si cambia el conjunto de comandos (ver COMANDOS.md)
+#define ROBOT_CODE "MRUV1"
+
 // Barrido: rampa continua de PWM 0 a PWM_MAX
 static const unsigned long SWEEP_MS_PER_PWM = 250;  // 4 PWM/s: 0 a 255 en unos 64 s
 static const int SWEEP_POLL_MS = 20;
@@ -80,6 +90,7 @@ enum Command : uint8_t {
   CMD_RESTART,
   CMD_STOP,
   CMD_MOTOR_SPEED,
+  CMD_ROBOT,
 };
 
 
@@ -108,6 +119,7 @@ const __FlashStringHelper* commandName(Command cmd);
 void sendAck(Command cmd, float value);
 void sendError(Command cmd, const __FlashStringHelper* reason);
 void sendErrorRaw(const char* line, const __FlashStringHelper* reason);
+void sendRobotCode();
 float clampInput(float value);
 int mapToPWM(float value);
 
@@ -137,24 +149,7 @@ void setup() {
   Serial.println(F("Send value [0-10] + newline"));
   digitalWrite(PIN_LASER, HIGH);
 
-  /*
-   * autodescripción de los comandos soportados.
-   *
-   * sigue el siguiente formato:
-   * - literal:             comando
-   * - toggle:              <toggle:comando_1|comando_2>meta_command
-   * - literal tipado:      <type:tipo>comando  (se envía solo el valor, ej. "7.5")
-   *    donde "tipo" puede ser:
-   *        - uint
-   *        - float
-   *        - ufloat  (flotante >= 0)
-   */
-  Serial.println(F(
-    "commands="
-        "restart,"  // comando para reiniciar todos los valores
-        "<toggle:start|stop>play," // par de comandos toggle para iniciar/detener
-        "<type:ufloat>motor_speed"  // valor [0-10] que se mapea a PWM (fuera de rango se recorta)
-  ));
+  sendRobotCode();
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -180,6 +175,8 @@ void loop() {
   } else if (cmd == CMD_STOP) {
     stopMotor();
     Serial.println(F("motor_stopped"));
+  } else if (cmd == CMD_ROBOT) {
+    sendRobotCode();
   } else {
     int pwm = mapToPWM(value);
     setMotorSpeed(pwm, true);
@@ -255,6 +252,9 @@ Command parseCommand(const char* line, float* value) {
   if (strcmp(line, "stop") == 0) {
     return CMD_STOP;
   }
+  if (strcmp(line, "robot") == 0) {
+    return CMD_ROBOT;
+  }
 
   // motor_speed: la línea entera debe ser un número finito y >= 0
   char* end;
@@ -284,6 +284,7 @@ const __FlashStringHelper* commandName(Command cmd) {
     case CMD_RESTART:     return F("restart");
     case CMD_STOP:        return F("stop");
     case CMD_MOTOR_SPEED: return F("motor_speed");
+    case CMD_ROBOT:       return F("robot");
     default:              return F("");
   }
 }
@@ -310,6 +311,10 @@ void sendErrorRaw(const char* line, const __FlashStringHelper* reason) {
   Serial.print(line);
   Serial.print(':');
   Serial.println(reason);
+}
+
+void sendRobotCode() {
+  Serial.println(F("robot=" ROBOT_CODE));
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -420,8 +425,12 @@ WaitResult delayWithLaserCheck(int ms) {
         Serial.println(F("motor_stopped"));
         return WAIT_STOP_COMMAND;
       }
-      // Durante el barrido sólo se acepta stop (los inválidos ya respondieron error=)
-      if (cmd != CMD_INVALID) {
+      if (cmd == CMD_ROBOT) {
+        // La consulta del código no toca el motor: se responde y el barrido sigue
+        sendAck(cmd, value);
+        sendRobotCode();
+      } else if (cmd != CMD_INVALID) {
+        // Durante el barrido el resto se rechaza (los inválidos ya respondieron error=)
         sendError(cmd, F("barrido en curso"));
       }
     }
