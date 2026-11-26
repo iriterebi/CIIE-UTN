@@ -12,7 +12,7 @@ from .telemetry import Telemetry
 
 CAPABILITIES_METHOD = "capabilities.get"
 """Método reservado: lo responde el agente, no el robot. No choca con los comandos
-del robot (la gramática `commands=` sólo admite `[a-z_]`)."""
+del robot (la gramática de comandos de `robots.toml` sólo admite `[a-z_]`)."""
 
 
 @export_ts

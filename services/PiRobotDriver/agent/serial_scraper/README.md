@@ -2,7 +2,7 @@
 
 ROS 2 node that owns the serial connection to the Arduino. It handles both directions:
 
-- **Arduino → agent:** reads serial lines and publishes one JSON `MruvTelemetry` snapshot per line to `/inorbit/custom_data` (or `modo=… pwm=… velocidad=… pwm_disparo=…` with `DATA_FORMAT=keyvalue`, for InOrbit; empty fields are omitted). The firmware's `commands=` announcement is published as JSON `KnownCapabilities`. Until the firmware announces its own, the node assumes and publishes on startup the defaults in `DEFAULT_COMMANDS` (`agent/domain/mruv_protocol.py`).
+- **Arduino → agent:** reads serial lines and publishes one JSON `MruvTelemetry` snapshot per line to `/inorbit/custom_data` (or `modo=… pwm=… velocidad=… pwm_disparo=…` with `DATA_FORMAT=keyvalue`, for InOrbit; empty fields are omitted). The firmware identifies itself with `robot=<code>` on boot; if the node misses it, it sends the `robot` query 3 s after opening the port and every 5 s until it gets a code. The node then publishes as JSON `KnownCapabilities` the commands that `robots.toml` defines for that code (`ROBOTS_FILE` points to another file). Until it has a code, or if the code is not in `robots.toml`, it publishes `UnknownCapabilities` and the agent rejects every command. An invalid `robots.toml` stops the node at startup.
 - **Agent → Arduino:** subscribes to `/inorbit/custom_command` (JSON `RobotCommand` / `CapabilitiesRequest`, see `packages/contract`) and writes the translated command to serial.
 
 ## 1. Find your serial port

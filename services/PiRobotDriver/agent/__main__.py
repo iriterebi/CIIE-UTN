@@ -1,5 +1,6 @@
 import os
 from contextlib import ExitStack
+from pathlib import Path
 from typing import Literal
 
 import rclpy
@@ -9,6 +10,7 @@ from tap import Tap
 
 from .camera import CameraNode
 from .domain.publisher_info import TopicInfo
+from .domain.robot_catalog import RobotCatalog, RobotCatalogError, load_robot_catalog
 from .dummy import DummyListener, DummyPublisher
 from .serial_scraper import SerialScraper
 
@@ -22,6 +24,8 @@ SERIAL_PUBLISH_TOPIC = os.getenv("SERIAL_PUBLISH_TOPIC", "/inorbit/custom_data")
 SERIAL_SUBSCRIPTION_TOPIC = os.getenv(
     "SERIAL_SUBSCRIPTION_TOPIC", "/inorbit/custom_command"
 )
+# Código de robot → comandos (relativo al directorio del servicio, desde donde arranca start.sh)
+ROBOTS_FILE = os.getenv("ROBOTS_FILE", "robots.toml")
 
 
 class MainArguments(Tap):
@@ -33,6 +37,14 @@ class MainArguments(Tap):
 args = MainArguments().parse_args()
 
 print(args)
+
+# Antes de rclpy.init: un robots.toml inválido corta el arranque con un mensaje claro.
+catalog: RobotCatalog = {}
+if args.robot_type == "serial":
+    try:
+        catalog = load_robot_catalog(Path(ROBOTS_FILE))
+    except RobotCatalogError as e:
+        raise SystemExit(f"robots.toml inválido ({ROBOTS_FILE}): {e}") from e
 
 
 with (
@@ -57,6 +69,7 @@ with (
                 subscription_info=TopicInfo(
                     topic=SERIAL_SUBSCRIPTION_TOPIC, qos_profile=10
                 ),
+                catalog=catalog,
                 data_format=args.data_format,
             )
             _ = stack.push(serialNode)

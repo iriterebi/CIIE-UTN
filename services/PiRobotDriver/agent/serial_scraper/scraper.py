@@ -1,13 +1,15 @@
 """Serial scraper: dueño del puerto serial del Arduino (firmware MRUV).
 
 - Arduino → agente: cada línea de modo/telemetría se publica como un snapshot
-  `MruvTelemetry` en el topic de datos; el anuncio `commands=` como `KnownCapabilities`.
-  Al arrancar se publican las capabilities por defecto (`DEFAULT_COMMANDS`) hasta que
-  el firmware anuncie las suyas.
+  `MruvTelemetry` en el topic de datos. El firmware se identifica con `robot=<código>`
+  (al arrancar, o al responder la consulta `robot`) y se publican las capabilities que
+  `robots.toml` define para ese código. Hasta tenerlo se publica `UnknownCapabilities`.
 - Agente → Arduino: `RobotCommand` del topic de comandos se traduce a la línea serial;
   `CapabilitiesRequest` se responde con las capabilities (o `UnknownCapabilities`).
 """
 
+import time
+from collections.abc import Callable
 from typing import override
 
 import serial
@@ -21,15 +23,10 @@ from rclpy.subscription import Subscription
 from rclpy.timer import Timer
 from std_msgs.msg import String
 
-from ..domain.mruv_protocol import (
-    COMMANDS_PREFIX,
-    DEFAULT_COMMANDS,
-    INITIAL_TELEMETRY,
-    command_to_serial,
-    next_telemetry,
-    parse_commands,
-)
+from ..domain.mruv_protocol import INITIAL_TELEMETRY, command_to_serial, next_telemetry
 from ..domain.publisher_info import TopicInfo
+from ..domain.robot_catalog import RobotCatalog, capabilities_for
+from ..domain.robot_identity import QUERY_LINE, RobotCodeQuery, parse_robot_line
 from ..domain.wire import (
     DataFormat,
     decode_agent_message,
@@ -46,7 +43,9 @@ class SerialScraper(Node):
         baud_rate: int,
         publisher_info: TopicInfo,
         subscription_info: TopicInfo,
+        catalog: RobotCatalog,
         data_format: DataFormat = "json",
+        clock: Callable[[], float] = time.monotonic,
     ):
         super().__init__("serial_scraper_node")
         self.publisher_: Publisher[String] = self.create_publisher(String, publisher_info.topic, publisher_info.qos_profile)
@@ -56,12 +55,17 @@ class SerialScraper(Node):
         self.ser: serial.Serial = serial.Serial(serial_port, baud_rate, timeout=1)
         self._data_format: DataFormat = data_format
         self._telemetry: MruvTelemetry = INITIAL_TELEMETRY
-        # Default hasta que el firmware anuncie las suyas (`commands=`), que lo reemplazan.
-        self._capabilities: KnownCapabilities | None = parse_commands(DEFAULT_COMMANDS, kind="mruv")
+        self._catalog: RobotCatalog = catalog
+        # No `_clock`: ese atributo es del Node de rclpy (lo usa create_timer).
+        self._monotonic: Callable[[], float] = clock
+        # Sin código no hay capabilities: el agente rechaza los comandos hasta tenerlo.
+        self._capabilities: KnownCapabilities | None = None
+        self._code_query: RobotCodeQuery = RobotCodeQuery(opened_at=clock())
         _ = self.get_logger().info(
             f"Serial scraper started on {serial_port} at {baud_rate} baud (data_format={data_format})"
         )
-        self._publish(encode_driver_message(self._capabilities))
+        # Invalida en el agente las capabilities que hubiera cacheado de un driver anterior.
+        self._publish(encode_driver_message(UnknownCapabilities()))
         self.timer: Timer = self.create_timer(0.1, self.read_serial)
 
     def _publish(self, data: str) -> None:
@@ -85,16 +89,18 @@ class SerialScraper(Node):
                 _ = self.get_logger().info(f"Sent to serial: {line}")
 
     def read_serial(self):
+        if self._code_query.due(self._monotonic()):
+            _ = self.ser.write((QUERY_LINE + "\n").encode("utf-8"))
+            _ = self.get_logger().info("Sin código de robot: se lo consulta al firmware")
+
         if self.ser.in_waiting <= 0:
             return
         raw = self.ser.readline().decode("utf-8", errors="ignore").strip()
         if not raw:
             return
 
-        if raw.startswith(COMMANDS_PREFIX):
-            self._capabilities = parse_commands(raw, kind="mruv")
-            self._publish(encode_driver_message(self._capabilities))
-            _ = self.get_logger().info(f"Capabilities anunciadas: {raw}")
+        if (code := parse_robot_line(raw)) is not None:
+            self._on_robot_code(code)
             return
 
         # TODO: propagar hacia el agente/UI las respuestas a comandos del firmware. Hoy
@@ -118,6 +124,18 @@ class SerialScraper(Node):
             f"Modo={telemetry.modo} PWM={telemetry.pwm} Velocidad={telemetry.velocidad} "
             f"PWM disparo={telemetry.pwm_disparo}"
         )
+
+    def _on_robot_code(self, code: str) -> None:
+        self._code_query.resolve()
+        match capabilities_for(self._catalog, code):
+            case KnownCapabilities() as caps:
+                self._capabilities = caps
+                self._publish(encode_driver_message(caps))
+                _ = self.get_logger().info(f"Código de robot {code!r}: {len(caps.commands)} comandos")
+            case unknown:
+                self._capabilities = None
+                self._publish(encode_driver_message(unknown))
+                _ = self.get_logger().warning(f"Código de robot desconocido, no está en robots.toml: {code!r}")
 
     @override
     def destroy_node(self):

@@ -16,8 +16,9 @@ Data contracts shared between `services/Api`, `services/PiSystemAgent` and
 
 ## Capabilities flow
 
-The driver is the source of truth: it parses the firmware's `commands=` announcement and
-publishes it as `KnownCapabilities`. The agent requests it (`CapabilitiesRequest`) on
+The driver is the source of truth: the firmware identifies itself with a robot code
+(`robot=<code>`) and the driver publishes as `KnownCapabilities` the commands that its
+`robots.toml` defines for that code. The agent requests it (`CapabilitiesRequest`) on
 connect and when the front end calls `capabilities.get`; if the driver does not have it
 yet, it answers `UnknownCapabilities`. The front end retries every 2 s until it gets `known`.
 

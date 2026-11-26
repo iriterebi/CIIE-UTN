@@ -46,6 +46,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # Copiar código fuente de la Api
 COPY services/PiRobotDriver/agent ./services/PiRobotDriver/agent
 COPY services/PiRobotDriver/inorbit_configs ./services/PiRobotDriver/inorbit_configs
+COPY services/PiRobotDriver/robots.toml ./services/PiRobotDriver/robots.toml
 
 COPY services/PiRobotDriver/start.sh ./start.sh
 RUN chmod +x ./start.sh

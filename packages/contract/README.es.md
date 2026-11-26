@@ -16,8 +16,9 @@ Contratos de datos compartidos entre `services/Api`, `services/PiSystemAgent` y
 
 ## Flujo de capabilities
 
-El driver es la fuente de verdad: parsea el anuncio `commands=` del firmware y lo publica
-como `KnownCapabilities`. El agente lo pide (`CapabilitiesRequest`) al conectar y cuando
+El driver es la fuente de verdad: el firmware se identifica con un código de robot
+(`robot=<código>`) y el driver publica como `KnownCapabilities` los comandos que su
+`robots.toml` define para ese código. El agente lo pide (`CapabilitiesRequest`) al conectar y cuando
 el front llama `capabilities.get`; si el driver todavía no lo tiene, responde
 `UnknownCapabilities`. El front reintenta cada 2 s hasta obtener `known`.
 

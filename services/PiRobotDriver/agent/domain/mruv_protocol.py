@@ -1,18 +1,14 @@
-"""Protocolo serial del firmware MRUV → contrato.
+"""Protocolo serial del firmware MRUV → contrato: telemetría y traducción de comandos.
 
-Firmware de referencia: lab2/Arduino/rozamiento/src/main.cpp (otro repo). Puro: no
+Firmware de referencia: lab2/Arduino/rozamiento/src/main.cpp (otro repo). Las
+capabilities salen del código de robot (`robot_catalog`, `robot_identity`). Puro: no
 importa rclpy ni serial, para poder testearlo en el host.
 """
 
-import logging
 import re
 
-from contract.commands import CommandDescriptor, KnownCapabilities, RobotCommand, TypedCommandDescriptor
+from contract.commands import KnownCapabilities, RobotCommand, TypedCommandDescriptor
 from contract.telemetry import Modo, MruvTelemetry
-
-from .robot_catalog import parse_command_item
-
-logger = logging.getLogger(__name__)
 
 MODO_MAP: dict[str, Modo] = {
     "sweep_start": Modo.BARRIDO_EN_CURSO,
@@ -25,14 +21,6 @@ MODO_MAP: dict[str, Modo] = {
 
 INITIAL_TELEMETRY = MruvTelemetry(modo=Modo.LISTO, pwm=0)
 SENSOR_STOP_PREFIX = "sensor_stop"
-COMMANDS_PREFIX = "commands="
-# Capabilities asumidas hasta que el firmware envíe su propio anuncio `commands=`.
-DEFAULT_COMMANDS = (
-    COMMANDS_PREFIX
-    + "restart,"  # reinicia todos los valores
-    + "<toggle:start|stop>play,"  # par toggle para iniciar/detener
-    + "<type:ufloat>motor_speed"  # valor [0-10] → PWM (el firmware recorta fuera de rango)
-)
 
 _PWM_RE = re.compile(r"pwm=(\d+)")
 _IN_RE = re.compile(r"in=(\d+(?:\.\d+)?)")
@@ -66,24 +54,6 @@ def next_telemetry(prev: MruvTelemetry, line: str) -> MruvTelemetry | None:
             modo=Modo.BARRIDO_EN_CURSO, pwm=int(pwm_match.group(1)), pwm_disparo=prev.pwm_disparo)
 
     return None
-
-
-def parse_commands(line: str, kind: str) -> KnownCapabilities:
-    """Parsea el anuncio `commands=a,<toggle:x|y>b,<type:uint>c` del firmware.
-
-    Los ítems inválidos se descartan con un warning que los nombra.
-    """
-    if not line.startswith(COMMANDS_PREFIX):
-        raise ValueError(f"no es un anuncio de comandos: {line!r}")
-    commands: list[CommandDescriptor] = []
-    for raw_item in line[len(COMMANDS_PREFIX):].split(","):
-        item = raw_item.strip()
-        descriptor = parse_command_item(item)
-        if descriptor is None:
-            logger.warning("Descriptor de comando inválido, se descarta: %r", item)
-            continue
-        commands.append(descriptor)
-    return KnownCapabilities(kind=kind, commands=commands)
 
 
 def command_to_serial(cmd: RobotCommand, caps: KnownCapabilities | None) -> str | None:

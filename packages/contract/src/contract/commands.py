@@ -1,6 +1,7 @@
 """Comandos del robot: el comando que se envía y los descriptores con que el robot
-anuncia qué acepta (capabilities). El driver es la fuente de verdad: parsea el anuncio
-`commands=` del firmware y lo publica como `KnownCapabilities`.
+anuncia qué acepta (capabilities). El driver es la fuente de verdad: traduce el código de
+robot que anuncia el firmware (`robot=<código>`) con su `robots.toml` y lo publica como
+`KnownCapabilities`.
 """
 
 import math
