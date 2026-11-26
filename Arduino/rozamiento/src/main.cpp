@@ -27,8 +27,15 @@
  * Durante el barrido sólo se acepta stop; el resto responde
  * "error=<comando>:barrido en curso".
  *
- * start: rampa lineal de PWM 0 a 255, de a 1 cada SWEEP_MS_PER_PWM (unos 64 s),
- * con una línea "pwm=.. tension en gramos=.." por cada cambio de PWM.
+ * Telemetría (la tensión no la calcula el firmware):
+ *   motor_speed: "t=<ms> in=<valor aplicado> pwm=<pwm>"
+ *   start:       rampa lineal de PWM 0 a 255, de a 1 cada SWEEP_MS_PER_PWM (unos 64 s),
+ *                con una línea "pwm=<pwm>" por cada cambio de PWM.
+ *
+ * Parada por sensor: si el sensor se activa con el motor girando, el firmware lo
+ * frena y envía una sola vez "sensor_stop pwm=<pwm que tenía>". Vale también dentro
+ * del barrido, que en ese caso termina sin "sweep_aborted". "sweep_aborted" queda
+ * para el stop manual y para el bloque fuera de lugar al arrancar el barrido.
  *
  * ───────────────────────────────────────────────────────────────────────────
  */
@@ -76,6 +83,24 @@ enum Command : uint8_t {
 };
 
 
+// PWM aplicado al motor; lo actualizan setMotorSpeed() y stopMotor()
+int currentPwm = 0;
+
+// Resultado de revisar el sensor (ver checkSensor)
+enum SensorCheck : uint8_t {
+  SENSOR_CLEAR,          // sensor sin activar
+  SENSOR_STOPPED_MOTOR,  // estaba activado con el motor girando: frenó y envió sensor_stop
+  SENSOR_BLOCKED,        // activado con el motor ya parado: no envía nada
+};
+
+// Por qué terminó delayWithLaserCheck
+enum WaitResult : uint8_t {
+  WAIT_DONE,
+  WAIT_SENSOR_STOPPED_MOTOR,
+  WAIT_SENSOR_BLOCKED,
+  WAIT_STOP_COMMAND,
+};
+
 // ── Prototipos ─────────────────────────────────────────────────────────────
 bool readSerialLine(char* out);
 Command parseCommand(const char* line, float* value);
@@ -89,8 +114,10 @@ int mapToPWM(float value);
 void setMotorSpeed(int pwm, bool forward = true);
 void stopMotor();
 void laserLogic();
-bool delayWithLaserCheck(int ms);
+SensorCheck checkSensor();
+WaitResult delayWithLaserCheck(int ms);
 void reportSweepPoint(int pwm);
+void endSweepEarly(bool sensorStoppedMotor);
 void runSweep();
 void experimentRestart();
 
@@ -156,7 +183,6 @@ void loop() {
   } else {
     int pwm = mapToPWM(value);
     setMotorSpeed(pwm, true);
-    int tensionGramos = map(pwm, 80, 255, 50, 250);
 
     // ── Telemetría ────────────────────────────────────────────────────────
     Serial.print(F("t="));
@@ -164,9 +190,7 @@ void loop() {
     Serial.print(F(" in="));
     Serial.print(value, 2);
     Serial.print(F(" pwm="));
-    Serial.print(pwm);
-    Serial.print(F(" tension en gramos="));
-    Serial.println(tensionGramos);
+    Serial.println(pwm);
   }
 }
 
@@ -341,12 +365,14 @@ void setMotorSpeed(int pwm, bool forward) {
   }
 
   analogWrite(PIN_ENA, pwm);
+  currentPwm = pwm;
 }
 
 // ───────────────────────────────────────────────────────────────────────────
 void stopMotor() {
 
   analogWrite(PIN_ENA, 0);
+  currentPwm = 0;
 
   // Freewheel/coast stop
   digitalWrite(PIN_IN1, LOW);
@@ -354,21 +380,35 @@ void stopMotor() {
 }
 
 void laserLogic() {
-  int sensorValue = digitalRead(PIN_IR);
-
-  if (sensorValue == HIGH) {
-    stopMotor();
+  if (checkSensor() != SENSOR_CLEAR) {
     digitalWrite(PIN_LASER, LOW);
   }
 }
 
-// Waits ms milliseconds, checking IR every 20 ms.
-// Returns false immediately if the laser is triggered.
-bool delayWithLaserCheck(int ms) {
+// Revisa el sensor. Si está activado frena el motor; si el motor estaba girando,
+// avisa una sola vez con el PWM que tenía (después del freno currentPwm ya es 0,
+// así que las vueltas siguientes con el sensor activado no repiten el aviso).
+SensorCheck checkSensor() {
+  if (digitalRead(PIN_IR) != HIGH) {
+    return SENSOR_CLEAR;
+  }
+  int pwmAtTrigger = currentPwm;
+  stopMotor();
+  if (pwmAtTrigger <= 0) {
+    return SENSOR_BLOCKED;
+  }
+  Serial.print(F("sensor_stop pwm="));
+  Serial.println(pwmAtTrigger);
+  return SENSOR_STOPPED_MOTOR;
+}
+
+// Espera ms milisegundos revisando el sensor y el serial cada 20 ms.
+WaitResult delayWithLaserCheck(int ms) {
   for (int elapsed = 0; elapsed < ms; elapsed += 20) {
-    if (digitalRead(PIN_IR) == HIGH) {
-      stopMotor();
-      return false;
+    switch (checkSensor()) {
+      case SENSOR_STOPPED_MOTOR: return WAIT_SENSOR_STOPPED_MOTOR;
+      case SENSOR_BLOCKED:       return WAIT_SENSOR_BLOCKED;
+      case SENSOR_CLEAR:         break;
     }
     char line[SERIAL_BUFFER_SIZE];
     if (readSerialLine(line)) {
@@ -378,7 +418,7 @@ bool delayWithLaserCheck(int ms) {
         sendAck(cmd, value);
         stopMotor();
         Serial.println(F("motor_stopped"));
-        return false;
+        return WAIT_STOP_COMMAND;
       }
       // Durante el barrido sólo se acepta stop (los inválidos ya respondieron error=)
       if (cmd != CMD_INVALID) {
@@ -387,15 +427,20 @@ bool delayWithLaserCheck(int ms) {
     }
     delay(20);
   }
-  return true;
+  return WAIT_DONE;
 }
 
 void reportSweepPoint(int pwm) {
-  int tensionGramos = (pwm >= PWM_START) ? map(pwm, PWM_START, PWM_MAX, 50, 250) : 0;
   Serial.print(F("pwm="));
-  Serial.print(pwm);
-  Serial.print(F(" tension en gramos="));
-  Serial.println(tensionGramos);
+  Serial.println(pwm);
+}
+
+// Fin del barrido por el sensor o por stop. Con el motor girando, checkSensor ya
+// envió sensor_stop y ese es el motivo: no se agrega sweep_aborted.
+void endSweepEarly(bool sensorStoppedMotor) {
+  if (!sensorStoppedMotor) {
+    Serial.println(F("sweep_aborted"));
+  }
 }
 
 // Rampa lineal: el PWM sale del tiempo transcurrido, así la pendiente no depende
@@ -405,9 +450,9 @@ void runSweep() {
   const unsigned long startedAt = millis();
   int lastPwm = -1;
   while (lastPwm < PWM_MAX) {
-    if (digitalRead(PIN_IR) == HIGH) {
-      stopMotor();
-      Serial.println(F("sweep_aborted"));
+    SensorCheck sensor = checkSensor();
+    if (sensor != SENSOR_CLEAR) {
+      endSweepEarly(sensor == SENSOR_STOPPED_MOTOR);
       return;
     }
     unsigned long target = (millis() - startedAt) / SWEEP_MS_PER_PWM;
@@ -417,13 +462,15 @@ void runSweep() {
       reportSweepPoint(pwm);
       lastPwm = pwm;
     }
-    if (!delayWithLaserCheck(SWEEP_POLL_MS)) {
-      Serial.println(F("sweep_aborted"));
+    WaitResult wait = delayWithLaserCheck(SWEEP_POLL_MS);
+    if (wait != WAIT_DONE) {
+      endSweepEarly(wait == WAIT_SENSOR_STOPPED_MOTOR);
       return;
     }
   }
-  if (!delayWithLaserCheck(SWEEP_HOLD_MS)) {
-    Serial.println(F("sweep_aborted"));
+  WaitResult hold = delayWithLaserCheck(SWEEP_HOLD_MS);
+  if (hold != WAIT_DONE) {
+    endSweepEarly(hold == WAIT_SENSOR_STOPPED_MOTOR);
     return;
   }
   stopMotor();
