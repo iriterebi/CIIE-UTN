@@ -27,6 +27,9 @@
  * Durante el barrido sólo se acepta stop; el resto responde
  * "error=<comando>:barrido en curso".
  *
+ * start: rampa lineal de PWM 0 a 255, de a 1 cada SWEEP_MS_PER_PWM (unos 64 s),
+ * con una línea "pwm=.. tension en gramos=.." por cada cambio de PWM.
+ *
  * ───────────────────────────────────────────────────────────────────────────
  */
 
@@ -50,6 +53,11 @@ static const int PWM_MAX = 255;
 static const int PWM_START = 70;
 
 static const long BAUD_RATE = 9600;
+
+// Barrido: rampa continua de PWM 0 a PWM_MAX
+static const unsigned long SWEEP_MS_PER_PWM = 250;  // 4 PWM/s: 0 a 255 en unos 64 s
+static const int SWEEP_POLL_MS = 20;
+static const int SWEEP_HOLD_MS = 600;
 
 // ── Buffer serial ──────────────────────────────────────────────────────────
 static const uint8_t SERIAL_BUFFER_SIZE = 32;
@@ -82,6 +90,7 @@ void setMotorSpeed(int pwm, bool forward = true);
 void stopMotor();
 void laserLogic();
 bool delayWithLaserCheck(int ms);
+void reportSweepPoint(int pwm);
 void runSweep();
 void experimentRestart();
 
@@ -381,31 +390,41 @@ bool delayWithLaserCheck(int ms) {
   return true;
 }
 
+void reportSweepPoint(int pwm) {
+  int tensionGramos = (pwm >= PWM_START) ? map(pwm, PWM_START, PWM_MAX, 50, 250) : 0;
+  Serial.print(F("pwm="));
+  Serial.print(pwm);
+  Serial.print(F(" tension en gramos="));
+  Serial.println(tensionGramos);
+}
+
+// Rampa lineal: el PWM sale del tiempo transcurrido, así la pendiente no depende
+// de lo que tarde cada vuelta. Se emite telemetría sólo cuando el PWM cambia.
 void runSweep() {
   Serial.println(F("sweep_start"));
-  for (int pwm = 0; pwm <= 255; pwm += 20) {
+  const unsigned long startedAt = millis();
+  int lastPwm = -1;
+  while (lastPwm < PWM_MAX) {
     if (digitalRead(PIN_IR) == HIGH) {
       stopMotor();
       Serial.println(F("sweep_aborted"));
       return;
     }
-    setMotorSpeed(pwm, true);
-    int tensionGramos = (pwm >= PWM_START) ? map(pwm, PWM_START, PWM_MAX, 50, 250) : 0;
-    Serial.print(F("pwm="));
-    Serial.print(pwm);
-    Serial.print(F(" tension en gramos="));
-    Serial.println(tensionGramos);
-    if (!delayWithLaserCheck(5000)) {
+    unsigned long target = (millis() - startedAt) / SWEEP_MS_PER_PWM;
+    int pwm = (target >= (unsigned long)PWM_MAX) ? PWM_MAX : (int)target;
+    if (pwm != lastPwm) {
+      setMotorSpeed(pwm, true);
+      reportSweepPoint(pwm);
+      lastPwm = pwm;
+    }
+    if (!delayWithLaserCheck(SWEEP_POLL_MS)) {
       Serial.println(F("sweep_aborted"));
       return;
     }
   }
-  if (digitalRead(PIN_IR) != HIGH) {
-    setMotorSpeed(255, true);
-    int tensionGramos = map(255, 80, 255, 50, 250);
-    Serial.print(F("pwm=255 tension en gramos="));
-    Serial.println(tensionGramos);
-    delayWithLaserCheck(600);
+  if (!delayWithLaserCheck(SWEEP_HOLD_MS)) {
+    Serial.println(F("sweep_aborted"));
+    return;
   }
   stopMotor();
   Serial.println(F("sweep_end"));
