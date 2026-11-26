@@ -14,7 +14,7 @@ def test_agent_message_discriminates_command_and_request():
 
 
 def test_driver_message_nested_union():
-    t = MruvTelemetry(modo=Modo.LISTO, tension_g=0, pwm=0)
+    t = MruvTelemetry(modo=Modo.LISTO, pwm=0)
     assert adapter(DriverMessage).validate_json(dump_json(t, DriverMessage)) == t
     caps = KnownCapabilities(kind="dummy", commands=[LiteralCommandDescriptor(command="restart")])
     assert adapter(DriverMessage).validate_json(dump_json(caps, DriverMessage)) == caps

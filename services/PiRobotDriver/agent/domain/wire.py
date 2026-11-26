@@ -25,9 +25,9 @@ def encode_driver_message(msg: DriverMessage) -> str:
 
 
 def to_key_value(t: Telemetry) -> str:
-    """`modo=listo tension_g=0 pwm=120` (sin los campos de sobre)."""
+    """`modo=listo pwm=120` (sin los campos de sobre ni los vacíos)."""
     data = adapter(Telemetry).dump_python(t, mode="json")
-    return " ".join(f"{k}={v}" for k, v in data.items() if k not in _ENVELOPE_FIELDS)
+    return " ".join(f"{k}={v}" for k, v in data.items() if k not in _ENVELOPE_FIELDS and v is not None)
 
 
 def encode_telemetry(t: Telemetry, fmt: DataFormat) -> str:

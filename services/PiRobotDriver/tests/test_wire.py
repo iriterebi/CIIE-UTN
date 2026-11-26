@@ -6,16 +6,19 @@ from contract.commands import RobotCommand
 from contract.ros import CapabilitiesRequest
 from contract.telemetry import DummyTelemetry, Modo, MruvTelemetry
 
-T = MruvTelemetry(modo=Modo.LISTO, tension_g=0, pwm=120)
+T = MruvTelemetry(modo=Modo.LISTO, pwm=120)
 
 
 def test_json_is_the_default_format():
     assert json.loads(encode_telemetry(T, "json")) == {
-        "modo": "listo", "tension_g": 0, "pwm": 120, "kind": "mruv", "message": "telemetry"}
+        "modo": "listo", "pwm": 120, "velocidad": None, "pwm_disparo": None,
+        "kind": "mruv", "message": "telemetry"}
 
 
 def test_key_value_for_inorbit():
-    assert to_key_value(T) == "modo=listo tension_g=0 pwm=120"
+    assert to_key_value(T) == "modo=listo pwm=120"
+    manual = MruvTelemetry(modo=Modo.EN_OPERACION, pwm=208, velocidad=7.5)
+    assert to_key_value(manual) == "modo=enOperacion pwm=208 velocidad=7.5"
     assert encode_telemetry(DummyTelemetry(valor=24.5), "keyvalue") == "valor=24.5"
 
 

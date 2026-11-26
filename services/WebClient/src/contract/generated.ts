@@ -7,7 +7,14 @@
  * via the `definition` "Modo".
  */
 export type Modo =
-  "listo" | "enOperacion" | "barridoEnCurso" | "barridoCompletado" | "barridoAbortado" | "reinicio" | "motorDetenido";
+  | "listo"
+  | "enOperacion"
+  | "barridoEnCurso"
+  | "barridoCompletado"
+  | "barridoAbortado"
+  | "reinicio"
+  | "motorDetenido"
+  | "detenidoPorSensor";
 /**
  * This interface was referenced by `Contract`'s JSON-Schema
  * via the `definition` "Servo".
@@ -46,15 +53,20 @@ export type RobotMessage = JsonRpcSuccess | JsonRpcFailure | StatusUpdate | Comm
 
 export interface Contract {}
 /**
- * Motor MRUV. `tension_g` la estima el firmware a partir del pwm (no es medida).
+ * Motor MRUV: PWM actual, velocidad aplicada con `motor_speed` y PWM de la última
+ * parada por sensor.
+ *
+ * TODO: la tensión debe calcularse a partir del pwm en la Raspi o en la API, nunca en el
+ * firmware. Falta definir cómo: hoy no hay ninguna fórmula válida.
  *
  * This interface was referenced by `Contract`'s JSON-Schema
  * via the `definition` "MruvTelemetry".
  */
 export interface MruvTelemetry {
   modo: Modo;
-  tension_g: number;
   pwm: number;
+  velocidad?: number | null;
+  pwm_disparo?: number | null;
   kind: "mruv";
   message: "telemetry";
 }

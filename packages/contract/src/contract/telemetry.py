@@ -23,6 +23,7 @@ class Modo(StrEnum):
     BARRIDO_ABORTADO = "barridoAbortado"
     REINICIO = "reinicio"
     MOTOR_DETENIDO = "motorDetenido"
+    DETENIDO_POR_SENSOR = "detenidoPorSensor"
 
 
 type Servo = Annotated[int, Field(ge=0, le=180)]
@@ -31,11 +32,17 @@ type Servo = Annotated[int, Field(ge=0, le=180)]
 @export_ts
 @dataclass(frozen=True)
 class MruvTelemetry:
-    """Motor MRUV. `tension_g` la estima el firmware a partir del pwm (no es medida)."""
+    """Motor MRUV: PWM actual, velocidad aplicada con `motor_speed` y PWM de la última
+    parada por sensor.
+
+    TODO: la tensión debe calcularse a partir del pwm en la Raspi o en la API, nunca en el
+    firmware. Falta definir cómo: hoy no hay ninguna fórmula válida.
+    """
 
     modo: Modo
-    tension_g: Annotated[int, Field(ge=0)]
-    pwm: Annotated[int, Field(ge=0, le=255)]  # PWM de 8 bits (PWM_MAX = 255 en main.cpp)
+    pwm: Annotated[int, Field(ge=0, le=255)]  # PWM de 8 bits (PWM_MAX = 255 en main.cpp); 0 con el motor parado
+    velocidad: Annotated[float, Field(ge=0)] | None = None  # `in=` de motor_speed, ya recortado a 0-10
+    pwm_disparo: Annotated[int, Field(ge=0, le=255)] | None = None  # PWM al que el sensor detuvo el motor
     kind: Literal["mruv"] = "mruv"
     message: Literal["telemetry"] = "telemetry"
 

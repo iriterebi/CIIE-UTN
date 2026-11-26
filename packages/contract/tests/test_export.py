@@ -30,7 +30,9 @@ def test_fields_have_no_title_and_consts_are_required():
     defs = build_schema()["$defs"]
     mruv = defs["MruvTelemetry"]
     assert all("title" not in prop for prop in mruv["properties"].values())
-    assert {"kind", "message", "modo", "tension_g", "pwm"} <= set(mruv["required"])
+    assert {"kind", "message", "modo", "pwm"} <= set(mruv["required"])
+    assert "tension_g" not in mruv["properties"]
+    assert {"velocidad", "pwm_disparo"} <= set(mruv["properties"])
     request = defs["JsonRpcRequest"]
     assert "jsonrpc" in request["required"]
     assert "params" not in request["required"]  # default: opcional al enviar

@@ -115,7 +115,8 @@ class SerialScraper(Node):
         self._telemetry = telemetry
         self._publish(encode_telemetry(telemetry, self._data_format))
         _ = self.get_logger().info(
-            f"Modo={telemetry.modo} Tension={telemetry.tension_g} PWM={telemetry.pwm}"
+            f"Modo={telemetry.modo} PWM={telemetry.pwm} Velocidad={telemetry.velocidad} "
+            f"PWM disparo={telemetry.pwm_disparo}"
         )
 
     @override

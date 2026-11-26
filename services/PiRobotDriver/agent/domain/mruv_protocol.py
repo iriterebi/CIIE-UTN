@@ -24,7 +24,8 @@ MODO_MAP: dict[str, Modo] = {
     "MRUV motor controller ready": Modo.LISTO,
 }
 
-INITIAL_TELEMETRY = MruvTelemetry(modo=Modo.LISTO, tension_g=0, pwm=0)
+INITIAL_TELEMETRY = MruvTelemetry(modo=Modo.LISTO, pwm=0)
+SENSOR_STOP_PREFIX = "sensor_stop"
 COMMANDS_PREFIX = "commands="
 # Capabilities asumidas hasta que el firmware envíe su propio anuncio `commands=`.
 DEFAULT_COMMANDS = (
@@ -35,7 +36,7 @@ DEFAULT_COMMANDS = (
 )
 
 _PWM_RE = re.compile(r"pwm=(\d+)")
-_TENSION_RE = re.compile(r"tension en gramos=(-?\d+)")
+_IN_RE = re.compile(r"in=(\d+(?:\.\d+)?)")
 _ITEM_RE = re.compile(r"(?:<(?P<descriptor>[^>]+)>)?(?P<meta>[a-z_]+)")
 _DESCRIPTOR_RE = re.compile(r"(?P<classifier>[a-z]+):(?P<arg>[a-z_|]+)")
 
@@ -43,27 +44,31 @@ _DESCRIPTOR_RE = re.compile(r"(?P<classifier>[a-z]+):(?P<arg>[a-z_|]+)")
 def next_telemetry(prev: MruvTelemetry, line: str) -> MruvTelemetry | None:
     """Snapshot nuevo tras una línea serial, o None si la línea no es de modo/telemetría.
 
-    Levanta `ValidationError` si la línea trae valores fuera de rango (ej. pwm=999).
+    Toda parada deja `pwm` en 0. `velocidad` sólo tiene valor en modo manual (`t=`).
+    `pwm_disparo` lo fija `sensor_stop` y se vacía al iniciar otro movimiento o con
+    `restart`. Levanta `ValidationError` si la línea trae valores fuera de rango (ej. pwm=999).
     """
     pwm_match = _PWM_RE.search(line)
-    tension_match = _TENSION_RE.search(line)
+
+    # Antes que la regla genérica de pwm=: "sensor_stop pwm=143" no es un barrido en curso.
+    if line.startswith(SENSOR_STOP_PREFIX) and pwm_match:
+        return MruvTelemetry(modo=Modo.DETENIDO_POR_SENSOR, pwm=0, pwm_disparo=int(pwm_match.group(1)))
 
     if line in MODO_MAP:
         modo = MODO_MAP[line]
-    elif line.startswith("t="):
-        modo = Modo.EN_OPERACION
-    elif pwm_match:
-        modo = Modo.BARRIDO_EN_CURSO
-    elif tension_match:
-        modo = prev.modo
-    else:
-        return None
+        starts_new_run = modo in (Modo.BARRIDO_EN_CURSO, Modo.REINICIO, Modo.LISTO)
+        return MruvTelemetry(modo=modo, pwm=0, pwm_disparo=None if starts_new_run else prev.pwm_disparo)
 
-    pwm = int(pwm_match.group(1)) if pwm_match else prev.pwm
-    # Con pwm=0 el firmware estima una tensión negativa (map fuera de rango): motor
-    # detenido = 0 g.
-    tension_g = max(int(tension_match.group(1)), 0) if tension_match else prev.tension_g
-    return MruvTelemetry(modo=modo, tension_g=tension_g, pwm=pwm)
+    if line.startswith("t=") and pwm_match:
+        in_match = _IN_RE.search(line)
+        velocidad = float(in_match.group(1)) if in_match else None
+        return MruvTelemetry(modo=Modo.EN_OPERACION, pwm=int(pwm_match.group(1)), velocidad=velocidad)
+
+    if pwm_match:
+        return MruvTelemetry(
+            modo=Modo.BARRIDO_EN_CURSO, pwm=int(pwm_match.group(1)), pwm_disparo=prev.pwm_disparo)
+
+    return None
 
 
 def _parse_item(item: str) -> CommandDescriptor | None:
