@@ -7,11 +7,10 @@ importa rclpy ni serial, para poder testearlo en el host.
 import logging
 import re
 
-from contract.commands import (
-    CommandDescriptor, KnownCapabilities, LiteralCommandDescriptor, RobotCommand,
-    ToggleCommandDescriptor, TypedCommandDescriptor,
-)
+from contract.commands import CommandDescriptor, KnownCapabilities, RobotCommand, TypedCommandDescriptor
 from contract.telemetry import Modo, MruvTelemetry
+
+from .robot_catalog import parse_command_item
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +36,6 @@ DEFAULT_COMMANDS = (
 
 _PWM_RE = re.compile(r"pwm=(\d+)")
 _IN_RE = re.compile(r"in=(\d+(?:\.\d+)?)")
-_ITEM_RE = re.compile(r"(?:<(?P<descriptor>[^>]+)>)?(?P<meta>[a-z_]+)")
-_DESCRIPTOR_RE = re.compile(r"(?P<classifier>[a-z]+):(?P<arg>[a-z_|]+)")
 
 
 def next_telemetry(prev: MruvTelemetry, line: str) -> MruvTelemetry | None:
@@ -71,33 +68,6 @@ def next_telemetry(prev: MruvTelemetry, line: str) -> MruvTelemetry | None:
     return None
 
 
-def _parse_item(item: str) -> CommandDescriptor | None:
-    match = _ITEM_RE.fullmatch(item)
-    if match is None:
-        return None
-    meta, descriptor = match["meta"], match["descriptor"]
-    if descriptor is None:
-        return LiteralCommandDescriptor(command=meta)
-    inner = _DESCRIPTOR_RE.fullmatch(descriptor)
-    if inner is None:
-        return None
-    match inner["classifier"], inner["arg"].split("|"):
-        case "toggle", [on, off] if on and off:
-            return ToggleCommandDescriptor(
-                meta_name=meta,
-                true=LiteralCommandDescriptor(command=on),
-                false=LiteralCommandDescriptor(command=off),
-            )
-        case "type", ["uint"]:
-            return TypedCommandDescriptor(command=meta, type="uint")
-        case "type", ["float"]:
-            return TypedCommandDescriptor(command=meta, type="float")
-        case "type", ["ufloat"]:
-            return TypedCommandDescriptor(command=meta, type="ufloat")
-        case _:
-            return None
-
-
 def parse_commands(line: str, kind: str) -> KnownCapabilities:
     """Parsea el anuncio `commands=a,<toggle:x|y>b,<type:uint>c` del firmware.
 
@@ -108,7 +78,7 @@ def parse_commands(line: str, kind: str) -> KnownCapabilities:
     commands: list[CommandDescriptor] = []
     for raw_item in line[len(COMMANDS_PREFIX):].split(","):
         item = raw_item.strip()
-        descriptor = _parse_item(item)
+        descriptor = parse_command_item(item)
         if descriptor is None:
             logger.warning("Descriptor de comando inválido, se descarta: %r", item)
             continue
