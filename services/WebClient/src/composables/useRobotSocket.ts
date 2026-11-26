@@ -31,7 +31,6 @@ const ROBOT_STATUS_MAP: Record<string, RobotAvailability> = {
 export function useRobotSocket() {
   const status = ref<SocketStatus>('disconnected')
   const robotStatus = ref<RobotAvailability>('robot_disponible')
-  const messages = ref<Record<string, unknown>[]>([])
   const error = ref<string | null>(null)
   const robotState = ref<RobotStatus | null>(null)
   const capabilities = ref<KnownCapabilities | null>(null)
@@ -154,18 +153,14 @@ export function useRobotSocket() {
         return
       }
 
-      if (messages.value.length > 5) {
-        messages.value.shift()
-      }
-
-      messages.value.push(data)
-
       if (!isRobotMessage(data)) return
       if ('method' in data) {
         if (data.method === 'status.update') robotState.value = data.params
         else if (data.method === 'command.update') capabilities.value = data.params
         return
       }
+      // TODO: buscar una estrategia para mostrar el resultado de los comandos. Hoy éxitos y
+      // errores se descartan acá y la UI no los muestra.
       if (data.id !== capabilitiesRequestId) return
       if (isSuccess(data) && 'message' in data.result && data.result.message === 'capabilities') {
         if (data.result.status === 'known') capabilities.value = data.result
@@ -208,20 +203,14 @@ export function useRobotSocket() {
     status.value = 'disconnected'
   }
 
-  function clearMessagesHistory() {
-    messages.value = []
-  }
-
   return {
     status: readonly(status),
     robotStatus: readonly(robotStatus),
-    messages: readonly(messages),
     robotState: readonly(robotState),
     capabilities: readonly(capabilities),
     error,
     connect,
     sendCommand,
-    disconnect,
-    clearMessagesHistory
+    disconnect
   }
 }

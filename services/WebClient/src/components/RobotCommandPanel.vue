@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, type DeepReadonly } from 'vue';
+import { ref, type DeepReadonly } from 'vue';
 import type { SocketStatus } from '../composables/useRobotSocket';
 import type { KnownCapabilities } from '../contract/generated';
 import CapabilityControls from './CapabilityControls.vue';
 
-const props = defineProps<{
+defineProps<{
   status: SocketStatus
   capabilities: DeepReadonly<KnownCapabilities> | null
-  messages: Record<string, unknown>[] | Readonly<Record<string, unknown>[]>,
 }>()
 
-const emit = defineEmits<{ send: [method: string, params?: Record<string, unknown>], clear: [] }>()
+const emit = defineEmits<{ send: [method: string, params?: Record<string, unknown>] }>()
 
 const method = ref('')
 
@@ -33,11 +32,6 @@ function send() {
   invalidInput.value = false
   method.value = ''
 }
-
-const reversed = computed(() => Array.from(props.messages).reverse().slice(0, 5))
-
-
-
 </script>
 
 <template>
@@ -55,14 +49,5 @@ const reversed = computed(() => Array.from(props.messages).reverse().slice(0, 5)
       </fieldset>
       <small v-if="invalidInput">Formato: nombre [valor numérico]</small>
     </form>
-
-    <div>
-      <h4>Respuestas</h4>
-      <button type="button" @click="emit('clear')">Limpiar</button>
-    </div>
-    <div v-if="messages.length === 0">
-      <p><small>Sin respuestas aún.</small></p>
-    </div>
-    <pre v-for="(msg, i) in reversed" :key="i"><code>{{ JSON.stringify(msg, null, 2) }}</code></pre>
   </section>
 </template>
