@@ -91,6 +91,9 @@ class SerialScraper(Node):
     def read_serial(self):
         if self._code_query.due(self._monotonic()):
             _ = self.ser.write((QUERY_LINE + "\n").encode("utf-8"))
+            # El Unknown del arranque puede perderse antes de que DDS conecte con el agente:
+            # se repite para que no se quede con capabilities viejas mientras no haya código.
+            self._publish(encode_driver_message(UnknownCapabilities()))
             _ = self.get_logger().info("Sin código de robot: se lo consulta al firmware")
 
         if self.ser.in_waiting <= 0:

@@ -151,6 +151,11 @@ Reglas de `next_telemetry` *(propuesta de Claude)*:
   `sensor_stop pwm=143` entraría en la regla de `pwm=` y la UI mostraría un barrido en curso a
   PWM 143. Con el firmware viejo y el driver nuevo, el driver seguiría recibiendo la tensión y la
   ignoraría, pero nunca vería un `sensor_stop`. El despliegue lo resuelve el usuario.
+- **El agente (`PiSystemAgent`) y la API también se redespliegan**, porque cambia el contrato
+  compartido. Los dos validan la telemetría contra `MruvTelemetry` y descartan lo que no cumple:
+  con el contrato viejo exigen `tension_g`, así que toda la telemetría MRUV desaparecería de la UI.
+  El WebClient conviene redesplegarlo con los tipos regenerados, aunque la UI muestra los campos
+  tal como llegan. *(Agregado tras la revisión final de la implementación.)*
 - Este trabajo es independiente del spec del código de robot
   (`2026-11-26-codigo-de-robot-design.md`). No cambia los comandos, así que no exige un código
   nuevo según la regla de versión de ese spec. Si se implementan los dos, conviene desplegarlos

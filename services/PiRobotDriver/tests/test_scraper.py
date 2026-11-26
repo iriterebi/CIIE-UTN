@@ -137,3 +137,13 @@ def test_commands_dropped_until_code_known(setup):
     node.read_serial()
     node.command_callback(agent_message(RobotCommand(name="start")))
     assert serial.written == [b"start\n"]
+
+
+def test_each_query_republishes_unknown_capabilities(setup):
+    # El Unknown del arranque puede perderse antes de que DDS conecte con el agente; mientras
+    # no haya código, cada consulta lo repite para invalidar capabilities viejas del agente.
+    node, _, clock = setup
+    for now, expected_unknowns in [(3.0, 2), (8.0, 3)]:
+        clock.now = now
+        node.read_serial()
+        assert published(node) == [UnknownCapabilities()] * expected_unknowns, now

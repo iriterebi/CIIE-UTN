@@ -16,6 +16,9 @@ from contract.commands import (
 
 type RobotCatalog = dict[str, KnownCapabilities]
 
+# Relativo al directorio del servicio, desde donde arranca start.sh. Se cambia con ROBOTS_FILE.
+DEFAULT_ROBOTS_FILE = "robots.toml"
+
 # Consulta interna del código (driver → firmware): no puede ser un comando del catálogo.
 RESERVED_COMMAND = "robot"
 
@@ -115,6 +118,15 @@ def load_robot_catalog(path: Path) -> RobotCatalog:
         except ValueError as e:
             raise RobotCatalogError(f"código {code!r}: {e}") from e
     return catalog
+
+
+def load_robot_catalog_or_exit(path: str | Path) -> RobotCatalog:
+    """`load_robot_catalog` para los entry points: un archivo inválido corta el arranque
+    con `SystemExit` y un mensaje claro, antes de inicializar rclpy."""
+    try:
+        return load_robot_catalog(Path(path))
+    except RobotCatalogError as e:
+        raise SystemExit(f"robots.toml inválido: {e}") from e
 
 
 def capabilities_for(catalog: RobotCatalog, code: str) -> KnownCapabilities | UnknownCapabilities:
