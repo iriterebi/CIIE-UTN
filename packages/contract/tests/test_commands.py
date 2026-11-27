@@ -63,6 +63,13 @@ def test_known_capabilities_accepts_if_any_descriptor_does():
     assert not caps.accepts(RobotCommand(name="jump"))
 
 
+def test_known_capabilities_declares_command_names():
+    caps = KnownCapabilities(kind="mruv", commands=[RESTART, PLAY, SPEED_UINT])
+    assert all(caps.declares(name) for name in ("restart", "start", "stop", "motor_speed"))
+    assert not caps.declares("play")  # meta_name: etiqueta del toggle, no un comando
+    assert not caps.declares("jump")
+
+
 def test_capabilities_wire_shape_and_roundtrip():
     caps = KnownCapabilities(kind="mruv", commands=[RESTART, PLAY, SPEED_UINT])
     data = dump(caps, RobotCapabilities)

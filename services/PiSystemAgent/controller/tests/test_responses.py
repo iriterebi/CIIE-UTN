@@ -1,12 +1,12 @@
 """Tests del árbol RobotResponse (vocabulario interno antes de traducir a JSON-RPC)."""
 
-from contract.commands import KnownCapabilities, UnknownCapabilities
+from contract.commands import KnownCapabilities, RobotCommand, TypedCommandDescriptor, UnknownCapabilities
 from contract.robot import RobotStatus
 
 from controller.robot.responses import (
     SENT_ACK, CapabilitiesRobotResponse, CapabilitiesUnavailableError,
     CommandsDescriptionRobotResponse, DispatchErrorRobotResponse, DispatchOkRobotResponse,
-    InvalidCommandError, RobotResponse, StatusRobotResponse, StrRobotResponse,
+    InvalidCommandError, RobotResponse, StatusRobotResponse, StrRobotResponse, invalid_command_error,
 )
 
 
@@ -50,3 +50,12 @@ def test_base_response_str_does_not_crash():
 def test_error_hierarchy():
     assert issubclass(InvalidCommandError, ValueError)
     assert not issubclass(CapabilitiesUnavailableError, ValueError)
+
+
+def test_invalid_command_error_tells_unknown_from_bad_params():
+    caps = KnownCapabilities(kind="mruv", commands=[TypedCommandDescriptor(command="motor_speed", type="ufloat")])
+    unknown = invalid_command_error(caps, RobotCommand(name="jump"))
+    bad_params = invalid_command_error(caps, RobotCommand(name="motor_speed", params={"value": -1}))
+    assert isinstance(unknown, InvalidCommandError) and str(unknown) == "comando desconocido: jump"
+    assert isinstance(bad_params, InvalidCommandError)
+    assert str(bad_params) == 'parámetros inválidos para motor_speed: {"value": -1}'

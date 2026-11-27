@@ -37,6 +37,7 @@ from .responses import (
     InvalidCommandError,
     RobotResponse,
     StatusRobotResponse,
+    invalid_command_error,
 )
 
 logger = logging.getLogger(__name__)
@@ -166,7 +167,7 @@ class Ros2Controller:
             raise InvalidCommandError("el robot todavía no anunció sus comandos")
         if not capabilities.accepts(cmd):
             self.logger.warning("Comando inválido: %s", cmd)
-            raise InvalidCommandError(f"comando desconocido: {cmd.name}")
+            raise invalid_command_error(capabilities, cmd)
         self._publish(cmd)
         self.logger.info("Comando publicado en %s: %s", self.command_topic, cmd)
 

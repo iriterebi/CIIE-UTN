@@ -35,6 +35,9 @@ class LiteralCommandDescriptor:
     def accepts(self, cmd: RobotCommand) -> bool:
         return cmd.name == self.command and not cmd.params
 
+    def command_names(self) -> list[str]:
+        return [self.command]
+
 
 @export_ts
 @dataclass(frozen=True)
@@ -48,6 +51,9 @@ class ToggleCommandDescriptor:
 
     def accepts(self, cmd: RobotCommand) -> bool:
         return self.true.accepts(cmd) or self.false.accepts(cmd)
+
+    def command_names(self) -> list[str]:
+        return [self.true.command, self.false.command]
 
 
 @export_ts
@@ -73,6 +79,9 @@ class TypedCommandDescriptor:
             case "ufloat":
                 return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
 
+    def command_names(self) -> list[str]:
+        return [self.command]
+
 
 type CommandDescriptor = Annotated[
     LiteralCommandDescriptor | ToggleCommandDescriptor | TypedCommandDescriptor,
@@ -91,6 +100,11 @@ class KnownCapabilities:
 
     def accepts(self, cmd: RobotCommand) -> bool:
         return any(d.accepts(cmd) for d in self.commands)
+
+    def declares(self, name: str) -> bool:
+        """True si algún descriptor declara el comando `name`, aunque sus params no valgan
+        (distingue "comando desconocido" de "parámetros inválidos")."""
+        return any(name in d.command_names() for d in self.commands)
 
 
 @export_ts

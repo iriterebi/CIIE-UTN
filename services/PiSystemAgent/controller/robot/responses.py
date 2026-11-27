@@ -8,9 +8,10 @@ Regla de correlación: el TIPO decide el sobre JSON-RPC. `DispatchOk`/`DispatchE
 lo demás es output espontáneo del robot y sale como notification.
 """
 
+import json
 from typing import Final, override
 
-from contract.commands import KnownCapabilities, RobotCapabilities
+from contract.commands import KnownCapabilities, RobotCapabilities, RobotCommand
 from contract.robot import RobotStatus
 
 # Payload por defecto del ack de despacho: lo único afirmable es que el comando salió.
@@ -19,6 +20,14 @@ SENT_ACK = "mensaje enviado"
 
 class InvalidCommandError(ValueError):
     """El comando no matchea ninguna capability anunciada por el robot (o no hay anuncio)."""
+
+
+def invalid_command_error(capabilities: KnownCapabilities, cmd: RobotCommand) -> InvalidCommandError:
+    """Error para un comando que `capabilities` no acepta: distingue un comando que el robot
+    no declara de uno declarado con parámetros inválidos."""
+    if capabilities.declares(cmd.name):
+        return InvalidCommandError(f"parámetros inválidos para {cmd.name}: {json.dumps(cmd.params)}")
+    return InvalidCommandError(f"comando desconocido: {cmd.name}")
 
 
 class CapabilitiesUnavailableError(Exception):

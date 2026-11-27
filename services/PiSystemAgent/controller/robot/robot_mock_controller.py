@@ -9,7 +9,7 @@ from contract.commands import (
 from contract.robot import RobotStatus
 from contract.telemetry import ArmTelemetry
 
-from .responses import CommandsDescriptionRobotResponse, InvalidCommandError, RobotResponse, StrRobotResponse
+from .responses import CommandsDescriptionRobotResponse, RobotResponse, StrRobotResponse, invalid_command_error
 
 MOCK_CAPABILITIES = KnownCapabilities(
     kind="arm",
@@ -58,7 +58,7 @@ class RobotMockController:
     def send_command(self, cmd: RobotCommand):
         if not MOCK_CAPABILITIES.accepts(cmd):
             self.logger.warning("Comando inválido: %s", cmd)
-            raise InvalidCommandError(f"comando desconocido: {cmd.name}")
+            raise invalid_command_error(MOCK_CAPABILITIES, cmd)
         self.logger.info("Mock robot received command: %s", cmd)
         self._responses.put(StrRobotResponse("OK"))
 

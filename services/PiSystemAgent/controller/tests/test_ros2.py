@@ -196,6 +196,17 @@ def test_commands_rejected_until_capabilities_arrive(monkeypatch):
     assert published == [REQUEST, {"name": "start", "params": {}, "message": "command"}]
 
 
+def test_rejection_tells_unknown_command_from_bad_params(monkeypatch):
+    _, hooks = _install_fake_ros(monkeypatch)
+    ctrl = _controller()
+    ctrl.connect()
+    _feed(hooks, CAPS_JSON)
+    with pytest.raises(InvalidCommandError, match="comando desconocido: jump"):
+        ctrl.send_command(RobotCommand(name="jump"))
+    with pytest.raises(InvalidCommandError, match="parámetros inválidos para start"):
+        ctrl.send_command(RobotCommand(name="start", params={"value": 1}))
+
+
 def test_unknown_capabilities_invalidate_cached_known(monkeypatch):
     published, hooks = _install_fake_ros(monkeypatch)
     ctrl = _controller()

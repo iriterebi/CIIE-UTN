@@ -60,14 +60,6 @@ def parse_command_item(item: str) -> CommandDescriptor | None:
             return None
 
 
-def _command_names(descriptor: CommandDescriptor) -> list[str]:
-    match descriptor:
-        case ToggleCommandDescriptor():
-            return [descriptor.true.command, descriptor.false.command]
-        case LiteralCommandDescriptor() | TypedCommandDescriptor():
-            return [descriptor.command]
-
-
 def parse_command_items(items: list[str], kind: str) -> KnownCapabilities:
     """Capabilities de una lista de ítems. Levanta `ValueError` ante un ítem inválido, el
     comando reservado `robot` o un comando repetido."""
@@ -77,7 +69,7 @@ def parse_command_items(items: list[str], kind: str) -> KnownCapabilities:
         descriptor = parse_command_item(item)
         if descriptor is None:
             raise ValueError(f"descriptor de comando inválido: {item!r}")
-        for name in _command_names(descriptor):
+        for name in descriptor.command_names():
             if name == RESERVED_COMMAND:
                 raise ValueError(f"{item!r} usa el comando reservado {RESERVED_COMMAND!r}")
             if name in seen:
