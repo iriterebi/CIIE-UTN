@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import override
 
 import serial
-from contract.commands import KnownCapabilities, UnknownCapabilities
+from contract.commands import CommandRejected, KnownCapabilities, UnknownCapabilities
 from contract.ros import CapabilitiesRequest, RobotCommand
 from contract.telemetry import MruvTelemetry
 from pydantic import ValidationError
@@ -23,7 +23,13 @@ from rclpy.subscription import Subscription
 from rclpy.timer import Timer
 from std_msgs.msg import String
 
-from ..domain.mruv_protocol import INITIAL_TELEMETRY, command_to_serial, next_telemetry
+from ..domain.mruv_protocol import (
+    INITIAL_TELEMETRY,
+    UNANNOUNCED_COMMAND_REASON,
+    command_to_serial,
+    next_telemetry,
+    parse_firmware_error,
+)
 from ..domain.publisher_info import TopicInfo
 from ..domain.robot_catalog import RobotCatalog, capabilities_for
 from ..domain.robot_identity import QUERY_LINE, RobotCodeQuery, parse_robot_line
@@ -84,6 +90,8 @@ class SerialScraper(Node):
                 line = command_to_serial(cmd, self._capabilities)
                 if line is None:
                     _ = self.get_logger().warning(f"Comando no anunciado por el firmware, se descarta: {cmd}")
+                    self._publish(encode_driver_message(
+                        CommandRejected(command=cmd.name, reason=UNANNOUNCED_COMMAND_REASON)))
                     return
                 _ = self.ser.write((line + "\n").encode("utf-8"))
                 _ = self.get_logger().info(f"Sent to serial: {line}")
@@ -106,11 +114,11 @@ class SerialScraper(Node):
             self._on_robot_code(code)
             return
 
-        # TODO: propagar hacia el agente/UI las respuestas a comandos del firmware. Hoy
-        # `ack=<comando>` se ignora (next_telemetry devuelve None) y `error=<comando>:<motivo>`
-        # sólo queda en este log.
-        if raw.startswith("error="):
+        # Los rechazos (`error=`) llegan a la UI; los `ack=` de éxito se ignoran a propósito
+        # (next_telemetry devuelve None para ellos).
+        if (rejection := parse_firmware_error(raw)) is not None:
             _ = self.get_logger().warning(f"Error del firmware: {raw}")
+            self._publish(encode_driver_message(rejection))
             return
 
         try:

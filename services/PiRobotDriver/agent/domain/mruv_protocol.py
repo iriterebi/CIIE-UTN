@@ -7,7 +7,7 @@ importa rclpy ni serial, para poder testearlo en el host.
 
 import re
 
-from contract.commands import KnownCapabilities, RobotCommand, TypedCommandDescriptor
+from contract.commands import CommandRejected, KnownCapabilities, RobotCommand, TypedCommandDescriptor
 from contract.telemetry import Modo, MruvTelemetry
 
 MODO_MAP: dict[str, Modo] = {
@@ -21,6 +21,9 @@ MODO_MAP: dict[str, Modo] = {
 
 INITIAL_TELEMETRY = MruvTelemetry(modo=Modo.LISTO, pwm=0)
 SENSOR_STOP_PREFIX = "sensor_stop"
+ERROR_PREFIX = "error="
+# Motivo del rechazo cuando el driver no puede traducir un comando (no está en las capabilities).
+UNANNOUNCED_COMMAND_REASON = "el firmware no anunció este comando"
 
 _PWM_RE = re.compile(r"pwm=(\d+)")
 _IN_RE = re.compile(r"in=(\d+(?:\.\d+)?)")
@@ -54,6 +57,19 @@ def next_telemetry(prev: MruvTelemetry, line: str) -> MruvTelemetry | None:
             modo=Modo.BARRIDO_EN_CURSO, pwm=int(pwm_match.group(1)), pwm_disparo=prev.pwm_disparo)
 
     return None
+
+
+def parse_firmware_error(line: str) -> CommandRejected | None:
+    """`error=<comando>:<motivo>` → `CommandRejected`, o None si la línea no es un error.
+
+    Se separa por el ÚLTIMO `:` porque, si el firmware no reconoció la línea, `<comando>` es la
+    línea cruda y puede contener `:`. `<comando>` puede venir vacío (`error=:linea vacia`).
+    """
+    if not line.startswith(ERROR_PREFIX):
+        return None
+    # Sin ":", rpartition deja todo en `reason` y `command` vacío.
+    command, _, reason = line[len(ERROR_PREFIX):].rpartition(":")
+    return CommandRejected(command=command, reason=reason)
 
 
 def command_to_serial(cmd: RobotCommand, caps: KnownCapabilities | None) -> str | None:

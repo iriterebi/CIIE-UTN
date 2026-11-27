@@ -7,7 +7,7 @@ from agent.domain.publisher_info import TopicInfo  # noqa: E402
 from agent.domain.robot_catalog import parse_command_items  # noqa: E402
 from agent.domain.wire import encode_driver_message  # noqa: E402
 from agent.serial_scraper import scraper as scraper_module  # noqa: E402
-from contract.commands import UnknownCapabilities  # noqa: E402
+from contract.commands import CommandRejected, UnknownCapabilities  # noqa: E402
 from contract.ros import AgentMessage, CapabilitiesRequest, DriverMessage, RobotCommand  # noqa: E402
 from contract.wire import adapter  # noqa: E402
 from std_msgs.msg import String  # noqa: E402
@@ -147,3 +147,21 @@ def test_each_query_republishes_unknown_capabilities(setup):
         clock.now = now
         node.read_serial()
         assert published(node) == [UnknownCapabilities()] * expected_unknowns, now
+
+
+def test_firmware_error_publishes_command_rejected(setup):
+    node, serial, _ = setup
+    serial.feed("robot=MRUV1")
+    node.read_serial()
+    before = len(node.publisher_.messages)
+    serial.feed("error=motor_speed:barrido en curso")
+    node.read_serial()
+    # Un solo mensaje nuevo: el rechazo, y nada de telemetría por esa línea.
+    assert published(node)[before:] == [CommandRejected(command="motor_speed", reason="barrido en curso")]
+
+
+def test_unannounced_command_publishes_command_rejected(setup):
+    node, serial, _ = setup
+    node.command_callback(agent_message(RobotCommand(name="start")))
+    assert serial.written == []
+    assert published(node)[-1] == CommandRejected(command="start", reason="el firmware no anunció este comando")

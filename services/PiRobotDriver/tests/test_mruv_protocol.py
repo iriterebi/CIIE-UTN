@@ -1,9 +1,9 @@
 import pytest
 from pydantic import ValidationError
 
-from agent.domain.mruv_protocol import INITIAL_TELEMETRY, command_to_serial, next_telemetry
+from agent.domain.mruv_protocol import INITIAL_TELEMETRY, command_to_serial, next_telemetry, parse_firmware_error
 from agent.domain.robot_catalog import parse_command_items
-from contract.commands import RobotCommand
+from contract.commands import CommandRejected, RobotCommand
 from contract.telemetry import Modo, MruvTelemetry
 
 MRUV1_COMMANDS = ["restart", "<toggle:start|stop>play", "<type:ufloat>motor_speed"]
@@ -73,3 +73,21 @@ def test_command_to_serial():
     assert command_to_serial(RobotCommand(name="motor_speed", params={"value": 7.5}), caps) == "7.5"
     assert command_to_serial(RobotCommand(name="play"), caps) is None
     assert command_to_serial(RobotCommand(name="start"), None) is None
+
+
+@pytest.mark.parametrize("line,expected", [
+    ("error=motor_speed:barrido en curso", ("motor_speed", "barrido en curso")),
+    ("error=:linea vacia", ("", "linea vacia")),
+    # La línea cruda puede traer ":": se separa por el último.
+    ("error=a:b:comando desconocido", ("a:b", "comando desconocido")),
+    ("error=sin motivo", ("", "sin motivo")),
+    ("ack=start", None),
+    ("pwm=3", None),
+    ("robot=MRUV1", None),
+])
+def test_parse_firmware_error(line, expected):
+    result = parse_firmware_error(line)
+    if expected is None:
+        assert result is None
+    else:
+        assert result == CommandRejected(command=expected[0], reason=expected[1])
