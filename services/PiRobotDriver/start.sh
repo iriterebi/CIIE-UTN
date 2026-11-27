@@ -4,4 +4,5 @@ set -e
 
 cd /app/services/PiRobotDriver/
 
-python3 -m agent "$@"
+# exec: python reemplaza a sh como PID 1 y recibe el SIGTERM de `docker/podman stop`.
+exec python3 -m agent "$@"
