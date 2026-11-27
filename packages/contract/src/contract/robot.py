@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Discriminator, Tag
 from pydantic.dataclasses import dataclass
 
-from .commands import KnownCapabilities, RobotCapabilities
+from .commands import CommandRejected, KnownCapabilities, RobotCapabilities
 from .export import export_ts
 from .jsonrpc import JsonRpcFailure
 from .telemetry import Telemetry
@@ -78,6 +78,16 @@ class CommandUpdate:
 
 @export_ts
 @dataclass(frozen=True)
+class CommandRejectedUpdate:
+    """El robot rechazó un comando (firmware o driver). Sin `id`: el firmware no lo conoce."""
+
+    params: CommandRejected
+    method: Literal["command.rejected"] = "command.rejected"
+    jsonrpc: Literal["2.0"] = "2.0"
+
+
+@export_ts
+@dataclass(frozen=True)
 class RobotOutputParams:
     data: str
 
@@ -106,6 +116,7 @@ type RobotMessage = Annotated[
     | Annotated[JsonRpcFailure, Tag("failure")]
     | Annotated[StatusUpdate, Tag("status.update")]
     | Annotated[CommandUpdate, Tag("command.update")]
+    | Annotated[CommandRejectedUpdate, Tag("command.rejected")]
     | Annotated[RobotOutput, Tag("robot.output")],
     Discriminator(_robot_message_tag),
 ]

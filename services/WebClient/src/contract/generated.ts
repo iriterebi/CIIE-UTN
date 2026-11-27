@@ -49,7 +49,8 @@ export type CommandResult = DispatchResult | RobotCapabilities;
  * This interface was referenced by `Contract`'s JSON-Schema
  * via the `definition` "RobotMessage".
  */
-export type RobotMessage = JsonRpcSuccess | JsonRpcFailure | StatusUpdate | CommandUpdate | RobotOutput;
+export type RobotMessage =
+  JsonRpcSuccess | JsonRpcFailure | StatusUpdate | CommandUpdate | CommandRejectedUpdate | RobotOutput;
 
 export interface Contract {}
 /**
@@ -151,6 +152,18 @@ export interface UnknownCapabilities {
   message: "capabilities";
 }
 /**
+ * El robot rechazó un comando: lo respondió el firmware con `error=` o el driver no lo
+ * pudo traducir. `command` puede venir vacío (ej. `error=:linea vacia`).
+ *
+ * This interface was referenced by `Contract`'s JSON-Schema
+ * via the `definition` "CommandRejected".
+ */
+export interface CommandRejected {
+  command: string;
+  reason: string;
+  message: "command_rejected";
+}
+/**
  * Request con id obligatorio. Los campos extra (ej. `access_token`) se ignoran.
  *
  * This interface was referenced by `Contract`'s JSON-Schema
@@ -231,6 +244,17 @@ export interface StatusUpdate {
 export interface CommandUpdate {
   params: KnownCapabilities;
   method: "command.update";
+  jsonrpc: "2.0";
+}
+/**
+ * El robot rechazó un comando (firmware o driver). Sin `id`: el firmware no lo conoce.
+ *
+ * This interface was referenced by `Contract`'s JSON-Schema
+ * via the `definition` "CommandRejectedUpdate".
+ */
+export interface CommandRejectedUpdate {
+  params: CommandRejected;
+  method: "command.rejected";
   jsonrpc: "2.0";
 }
 /**

@@ -118,3 +118,14 @@ class UnknownCapabilities:
 
 type RobotCapabilities = Annotated[KnownCapabilities | UnknownCapabilities, Field(discriminator="status")]
 export_ts(RobotCapabilities)
+
+
+@export_ts
+@dataclass(frozen=True)
+class CommandRejected:
+    """El robot rechazó un comando: lo respondió el firmware con `error=` o el driver no lo
+    pudo traducir. `command` puede venir vacío (ej. `error=:linea vacia`)."""
+
+    command: str
+    reason: str
+    message: Literal["command_rejected"] = "command_rejected"

@@ -1,11 +1,11 @@
 import pytest
 from pydantic import ValidationError
 
-from contract.commands import KnownCapabilities, UnknownCapabilities
+from contract.commands import CommandRejected, KnownCapabilities, UnknownCapabilities
 from contract.jsonrpc import ErrorCode, JsonRpcErrorBody, JsonRpcFailure, JsonRpcRequest
 from contract.robot import (
-    CAPABILITIES_METHOD, CommandUpdate, DispatchResult, JsonRpcSuccess, RobotMessage,
-    RobotOutput, RobotOutputParams, RobotStatus, StatusUpdate,
+    CAPABILITIES_METHOD, CommandRejectedUpdate, CommandUpdate, DispatchResult, JsonRpcSuccess,
+    RobotMessage, RobotOutput, RobotOutputParams, RobotStatus, StatusUpdate,
 )
 from contract.telemetry import DummyTelemetry
 from contract.wire import adapter, dump
@@ -74,3 +74,14 @@ def test_robot_output_and_reserved_method():
     assert dump(RobotOutput(params=RobotOutputParams(data="OK")), RobotMessage) == {
         "params": {"data": "OK"}, "method": "robot.output", "jsonrpc": "2.0"}
     assert CAPABILITIES_METHOD == "capabilities.get"
+
+
+def test_robot_message_command_rejected_notification():
+    raw = {
+        "jsonrpc": "2.0", "method": "command.rejected",
+        "params": {"command": "", "reason": "linea vacia", "message": "command_rejected"},
+    }
+    msg = adapter(RobotMessage).validate_python(raw)
+    assert isinstance(msg, CommandRejectedUpdate)
+    assert msg.params == CommandRejected(command="", reason="linea vacia")
+    assert adapter(RobotMessage).dump_python(msg, mode="json") == raw

@@ -10,6 +10,7 @@ EXPECTED_NAMES = {
     # commands
     "LiteralCommandDescriptor", "ToggleCommandDescriptor", "TypedCommandDescriptor",
     "CommandDescriptor", "KnownCapabilities", "UnknownCapabilities", "RobotCapabilities",
+    "CommandRejected", "CommandRejectedUpdate",
     # jsonrpc / robot
     "JsonRpcRequest", "JsonRpcErrorBody", "JsonRpcFailure", "JsonRpcSuccess",
     "RobotStatus", "DispatchResult", "CommandResult", "StatusUpdate", "CommandUpdate",

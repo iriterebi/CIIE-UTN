@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from contract.commands import KnownCapabilities, LiteralCommandDescriptor, UnknownCapabilities
+from contract.commands import CommandRejected, KnownCapabilities, LiteralCommandDescriptor, UnknownCapabilities
 from contract.ros import AgentMessage, CapabilitiesRequest, DriverMessage, RobotCommand
 from contract.telemetry import Modo, MruvTelemetry
 from contract.wire import adapter, dump_json
@@ -25,3 +25,8 @@ def test_driver_message_nested_union():
 def test_driver_message_rejects_non_contract(raw):
     with pytest.raises(ValidationError):
         adapter(DriverMessage).validate_json(raw)
+
+
+def test_driver_message_carries_command_rejected():
+    rejected = CommandRejected(command="motor_speed", reason="barrido en curso")
+    assert adapter(DriverMessage).validate_json(dump_json(rejected, DriverMessage)) == rejected
