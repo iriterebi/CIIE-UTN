@@ -6,8 +6,8 @@ contrato (`contract.ros`):
 - publica `AgentMessage` (JSON en `std_msgs/String`) en `command_topic`:
   `RobotCommand` o `CapabilitiesRequest`;
 - se suscribe a `data_topic`, donde el driver publica `DriverMessage`: telemetría
-  (snapshot completo, reemplaza al anterior y se empuja al instante como status) o
-  capabilities.
+  (snapshot completo, reemplaza al anterior y se empuja al instante como status),
+  capabilities o un comando rechazado (se reenvía como `command.rejected`).
 
 Sin `KnownCapabilities` del driver se rechaza todo comando. `connect()` pide las
 capabilities; `request_capabilities()` (para `capabilities.get`) espera la respuesta del
@@ -25,7 +25,9 @@ from rclpy.node import Node
 from rclpy.publisher import Publisher
 from std_msgs.msg import String
 
-from contract.commands import KnownCapabilities, RobotCapabilities, RobotCommand, UnknownCapabilities
+from contract.commands import (
+    CommandRejected, KnownCapabilities, RobotCapabilities, RobotCommand, UnknownCapabilities,
+)
 from contract.robot import RobotStatus
 from contract.ros import AgentMessage, CapabilitiesRequest, DriverMessage
 from contract.telemetry import Telemetry
@@ -33,6 +35,7 @@ from contract.wire import adapter
 
 from ..domain import AtomicVar
 from .responses import (
+    CommandRejectedRobotResponse,
     CommandsDescriptionRobotResponse,
     InvalidCommandError,
     RobotResponse,
@@ -118,6 +121,9 @@ class Ros2Controller:
                     self._capabilities.set(None)
                     self._capabilities_reply.set(message)
                     self._capabilities_event.set()
+                case CommandRejected():
+                    # Antes del `case _`, que trataría el rechazo como telemetría.
+                    self._robot_responses.put(CommandRejectedRobotResponse(message))
                 case _:
                     self._telemetry.set(message)
                     # Push inmediato: el loop periódico de la strategy sólo es latido

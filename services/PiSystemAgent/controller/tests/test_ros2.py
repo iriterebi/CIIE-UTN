@@ -8,11 +8,15 @@ import types
 
 import pytest
 
-from contract.commands import KnownCapabilities, LiteralCommandDescriptor, RobotCommand, ToggleCommandDescriptor
+from contract.commands import (
+    CommandRejected, KnownCapabilities, LiteralCommandDescriptor, RobotCommand, ToggleCommandDescriptor,
+)
 from contract.telemetry import DummyTelemetry
 
 from ..robot import ros2_controller
-from ..robot.responses import CommandsDescriptionRobotResponse, InvalidCommandError, StatusRobotResponse
+from ..robot.responses import (
+    CommandRejectedRobotResponse, CommandsDescriptionRobotResponse, InvalidCommandError, StatusRobotResponse,
+)
 from ..robot.ros2_controller import Ros2Controller
 from ..strategy.local.ros2_strategy import Ros2Strategy
 
@@ -373,3 +377,17 @@ def test_strategy_set_telemetry_disable_without_loop():
     assert strat.get_telemetry_enabled() is True
     strat.set_telemetry(False)
     assert strat.get_telemetry_enabled() is False
+
+
+def test_command_rejected_is_forwarded_not_stored_as_telemetry(monkeypatch):
+    """Un rechazo del driver sale como su propio RobotResponse; no cae en el `case _` de
+    `_on_data`, que lo guardaría como telemetría."""
+    _, hooks = _install_fake_ros(monkeypatch)
+    ctrl = _controller()
+    ctrl.connect()
+    _feed(hooks, '{"message":"command_rejected","command":"motor_speed","reason":"barrido en curso"}')
+    ctrl.stop_reading()
+    resp = ctrl.read_response()
+    assert isinstance(resp, CommandRejectedRobotResponse)
+    assert resp.rejection == CommandRejected(command="motor_speed", reason="barrido en curso")
+    assert ctrl.get_status().telemetry is None

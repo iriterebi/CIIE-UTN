@@ -8,13 +8,14 @@ from typing import Any
 from contract.commands import RobotCommand
 from contract.jsonrpc import ErrorCode, JsonRpcErrorBody, JsonRpcFailure, JsonRpcRequest
 from contract.robot import (
-    CAPABILITIES_METHOD, CommandUpdate, DispatchResult, JsonRpcSuccess, RobotMessage,
-    RobotOutput, RobotOutputParams, StatusUpdate,
+    CAPABILITIES_METHOD, CommandRejectedUpdate, CommandUpdate, DispatchResult, JsonRpcSuccess,
+    RobotMessage, RobotOutput, RobotOutputParams, StatusUpdate,
 )
 from contract.wire import adapter
 
 from .robot.responses import (
-    CapabilitiesRobotResponse, CapabilitiesUnavailableError, CommandsDescriptionRobotResponse,
+    CapabilitiesRobotResponse, CapabilitiesUnavailableError, CommandRejectedRobotResponse,
+    CommandsDescriptionRobotResponse,
     DispatchErrorRobotResponse, DispatchOkRobotResponse, RobotResponse, StatusRobotResponse,
     StrRobotResponse,
 )
@@ -92,6 +93,8 @@ def to_jsonrpc(resp: RobotResponse) -> RobotMessage:
         return CommandUpdate(params=resp.capabilities)
     if isinstance(resp, StatusRobotResponse):
         return StatusUpdate(params=resp.status)
+    if isinstance(resp, CommandRejectedRobotResponse):
+        return CommandRejectedUpdate(params=resp.rejection)
     if isinstance(resp, StrRobotResponse):
         return RobotOutput(params=RobotOutputParams(data=resp.text))
 

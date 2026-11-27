@@ -4,13 +4,13 @@ import asyncio
 
 import pytest
 
-from contract.commands import KnownCapabilities, RobotCommand, UnknownCapabilities
+from contract.commands import CommandRejected, KnownCapabilities, RobotCommand, UnknownCapabilities
 from contract.jsonrpc import JsonRpcFailure, JsonRpcRequest
 from contract.robot import CommandUpdate, JsonRpcSuccess, RobotOutput, RobotStatus, StatusUpdate
 
 from controller.json_rpc import dispatch, parse_command, to_jsonrpc, to_wire
 from controller.robot.responses import (
-    SENT_ACK, CapabilitiesRobotResponse, CommandsDescriptionRobotResponse,
+    SENT_ACK, CapabilitiesRobotResponse, CommandRejectedRobotResponse, CommandsDescriptionRobotResponse,
     DispatchErrorRobotResponse, DispatchOkRobotResponse, InvalidCommandError,
     RobotResponse, StatusRobotResponse, StrRobotResponse,
 )
@@ -152,3 +152,11 @@ def test_capabilities_response_is_success():
 
 def test_unknown_response_type_falls_back_to_robot_output():
     assert to_wire(RobotResponse()) == {"params": {"data": "RobotResponse"}, "method": "robot.output", "jsonrpc": "2.0"}
+
+
+def test_command_rejected_wire():
+    wire = to_wire(CommandRejectedRobotResponse(CommandRejected(command="motor_speed", reason="barrido en curso")))
+    assert wire == {
+        "jsonrpc": "2.0", "method": "command.rejected",
+        "params": {"command": "motor_speed", "reason": "barrido en curso", "message": "command_rejected"},
+    }

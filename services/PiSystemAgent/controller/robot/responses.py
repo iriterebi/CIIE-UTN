@@ -11,7 +11,7 @@ lo demás es output espontáneo del robot y sale como notification.
 import json
 from typing import Final, override
 
-from contract.commands import KnownCapabilities, RobotCapabilities, RobotCommand
+from contract.commands import CommandRejected, KnownCapabilities, RobotCapabilities, RobotCommand
 from contract.robot import RobotStatus
 
 # Payload por defecto del ack de despacho: lo único afirmable es que el comando salió.
@@ -70,6 +70,16 @@ class CommandsDescriptionRobotResponse(RobotResponse):
     def __init__(self, capabilities: KnownCapabilities) -> None:
         super().__init__()
         self.capabilities = capabilities
+
+
+class CommandRejectedRobotResponse(RobotResponse):
+    """El robot rechazó un comando (firmware o driver) → notification `command.rejected`."""
+
+    rejection: Final[CommandRejected]
+
+    def __init__(self, rejection: CommandRejected) -> None:
+        super().__init__()
+        self.rejection = rejection
 
 
 class StatusRobotResponse(RobotResponse):
