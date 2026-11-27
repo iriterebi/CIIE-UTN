@@ -7,6 +7,7 @@ import CapabilityControls from './CapabilityControls.vue';
 defineProps<{
   status: SocketStatus
   capabilities: DeepReadonly<KnownCapabilities> | null
+  commandError: string | null
 }>()
 
 const emit = defineEmits<{ send: [method: string, params?: Record<string, unknown>] }>()
@@ -41,6 +42,7 @@ function send() {
       :disabled="status !== 'connected'"
       @send="(method, params) => emit('send', method, params)"
     />
+    <p v-if="commandError" role="alert">{{ commandError }}</p>
 
     <form @submit.prevent="send">
       <fieldset role="group">

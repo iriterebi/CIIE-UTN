@@ -1,5 +1,6 @@
 import { readonly, ref } from 'vue'
 import type { JsonRpcFailure, JsonRpcRequest, JsonRpcSuccess, KnownCapabilities, RobotMessage, RobotStatus } from '../contract/generated'
+import { commandErrorFrom, createCommandErrorNotice } from '../commands/commandError'
 
 const WS_BASE = import.meta.env.VITE_WS_BASE || ''
 
@@ -34,6 +35,9 @@ export function useRobotSocket() {
   const error = ref<string | null>(null)
   const robotState = ref<RobotStatus | null>(null)
   const capabilities = ref<KnownCapabilities | null>(null)
+  // Aviso del último comando rechazado (firmware, driver, agente o API).
+  const commandError = ref<string | null>(null)
+  const commandErrorNotice = createCommandErrorNotice((text) => { commandError.value = text })
 
   let ws: WebSocket | null = null
   let robotId: string | null = null
@@ -154,13 +158,13 @@ export function useRobotSocket() {
       }
 
       if (!isRobotMessage(data)) return
+      const rejection = commandErrorFrom(data, capabilitiesRequestId)
+      if (rejection !== null) commandErrorNotice.show(rejection)
       if ('method' in data) {
         if (data.method === 'status.update') robotState.value = data.params
         else if (data.method === 'command.update') capabilities.value = data.params
         return
       }
-      // TODO: buscar una estrategia para mostrar el resultado de los comandos. Hoy éxitos y
-      // errores se descartan acá y la UI no los muestra.
       if (data.id !== capabilitiesRequestId) return
       if (isSuccess(data) && 'message' in data.result && data.result.message === 'capabilities') {
         if (data.result.status === 'known') capabilities.value = data.result
@@ -177,6 +181,7 @@ export function useRobotSocket() {
 
     ws.onclose = () => {
       clearTimers()
+      commandErrorNotice.clear()
       if (manualDisconnect) {
         status.value = 'disconnected'
         return
@@ -190,12 +195,14 @@ export function useRobotSocket() {
   }
 
   function sendCommand(method: string, params: JsonRpcRequest['params'] = {}) {
+    commandErrorNotice.clear()
     sendRequest(method, params)
   }
 
   function disconnect() {
     manualDisconnect = true
     clearTimers()
+    commandErrorNotice.clear()
     if (ws) {
       ws.close()
       ws = null
@@ -208,6 +215,7 @@ export function useRobotSocket() {
     robotStatus: readonly(robotStatus),
     robotState: readonly(robotState),
     capabilities: readonly(capabilities),
+    commandError: readonly(commandError),
     error,
     connect,
     sendCommand,
