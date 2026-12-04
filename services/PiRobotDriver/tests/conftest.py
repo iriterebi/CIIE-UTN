@@ -88,3 +88,4 @@ _stub_package("rclpy", {
     "qos": {"QoSProfile": _stub_class("QoSProfile")},
 })
 _stub_package("std_msgs", {"msg": {"String": _String}})
+_stub_package("sensor_msgs", {"msg": {"Image": _stub_class("Image")}})

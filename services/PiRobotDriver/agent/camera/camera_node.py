@@ -21,8 +21,10 @@ class CameraNode(Node):
             Image, publisher_info.topic, publisher_info.qos_profile
         )
 
-        device_index = self._device_index(camera_device)
-        self.cap: cv2.VideoCapture = cv2.VideoCapture(device_index)
+        # Se abre por ruta (no por índice): acepta /dev/videoN y también alias de udev
+        # como /dev/webcam o /dev/v4l/by-id/... Backend V4L2 explícito para que OpenCV
+        # no pruebe otros (FFMPEG/GStreamer) con la ruta.
+        self.cap: cv2.VideoCapture = cv2.VideoCapture(camera_device, cv2.CAP_V4L2)
 
         if not self.cap.isOpened():
             _ = self.get_logger().error(f"Could not open camera at {camera_device}")
@@ -31,12 +33,6 @@ class CameraNode(Node):
         _ = self.get_logger().info(f"Camera node started on {camera_device}")
 
         self.timer: Timer = self.create_timer(0.033, self.publish_frame)  # ~30 fps
-
-    def _device_index(self, device_path: str) -> int:
-        try:
-            return int(device_path.replace("/dev/video", ""))
-        except ValueError:
-            return 0
 
     def publish_frame(self):
         ret, frame = self.cap.read()
