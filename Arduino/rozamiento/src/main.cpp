@@ -51,7 +51,7 @@
 #include <stdlib.h>
 
 // ── Pines ──────────────────────────────────────────────────────────────────
-static const uint8_t PIN_ENA = 9;   // PWM
+static const uint8_t PIN_ENA = 10;  // PWM
 static const uint8_t PIN_IN1 = 7;
 static const uint8_t PIN_IN2 = 8;
 static const uint8_t PIN_LASER = 2;
