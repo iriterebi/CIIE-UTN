@@ -139,7 +139,11 @@ se selecciona según config (.env)
 
 Crearemos el strategy remoto para el WS
 
-NOTA: Cada strategy debe pedir sus propias credenciales, ya que las credenciales provistas por la API son diferentes según el mecanismo de comunicación.
+NOTA (actualizada 2026-12-04): la **identidad** del robot (`robot-metadata.json`) y su **registro** en la API son únicos por proceso, y los consumidores que usan el mismo mecanismo de autenticación comparten las credenciales. Hoy hay una sola instancia de `ServerServices` (la crea `main.create_server_service`) inyectada en `WsStrategy` y en el pipeline de video (`VideoWsClient`). Ambos obtienen el JWT con `ServerServices.authenticate()`, que serializa con un lock la carga/generación de metadata, el registro (una vez por proceso) y el handshake, y reutiliza el token mientras esté vigente.
+
+Antes la regla era "cada strategy pide sus propias credenciales", y cada consumidor creaba su propio `ServerServices`. Eso provocaba registros y handshakes en paralelo (500 en la API por `UniqueViolation`) y, en una Pi sin metadata, el riesgo de generar dos identidades distintas (bug §1.4 de `tmp/TODOs.md`).
+
+Lo que sigue valiendo de la regla original: si un strategy futuro usa **otro mecanismo** con credenciales distintas (p. ej. MQTT), pide las suyas, pero **sobre la misma identidad** del `ServerServices` compartido, sin generar ni registrar otra.
 
 ## 6. Select + hot-swap
 

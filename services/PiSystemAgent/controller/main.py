@@ -63,21 +63,31 @@ def create_local(name: str, registry: StrategyRegistry, rclExecutor: Executor | 
             raise ValueError(f"Strategy local desconocido: '{name}'. Disponibles: {available}")
 
 
-def create_remote(name: str, registry: StrategyRegistry) -> Strategy:
+def create_server_service(cfg: Config) -> ServerServices:
+    """Única instancia de ServerServices del proceso: identidad + credenciales del
+    robot compartidas por la strategy remota y el pipeline de video (ver
+    ServerServices). Dos instancias registraban en paralelo → 500 en la API."""
+    return ServerServices(
+        base_url=cfg.server_url,
+        metadata_file=cfg.metadata_file,
+        create_default_config=cfg.create_default_metadata,
+    )
+
+
+def create_remote(name: str, registry: StrategyRegistry, server_service: ServerServices) -> Strategy:
     """Factory: instancia un strategy remoto por nombre."""
     match name:
         case "WsStrategy":
             return WsStrategy(
                 server_url=config.server_url,
-                metadata_file=config.metadata_file,
-                create_default_metadata=config.create_default_metadata,
+                server_service=server_service,
             )
         case _:
             available = ", ".join(registry.list_remote())
             raise ValueError(f"Strategy remoto desconocido: '{name}'. Disponibles: {available}")
 
 
-async def run_camera_pipeline(cfg: Config, rclExecutor: Executor) -> None:
+async def run_camera_pipeline(cfg: Config, rclExecutor: Executor, server_service: ServerServices) -> None:
     """Sube CameraRelay + VideoWsClient. Cualquier error queda contenido acá (se
     loguea y el video se deshabilita): no debe tumbar el resto del controller.
 
@@ -98,11 +108,6 @@ async def run_camera_pipeline(cfg: Config, rclExecutor: Executor) -> None:
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, relay.connect, loop)
 
-        server_service = ServerServices(
-            base_url=cfg.server_url,
-            metadata_file=cfg.metadata_file,
-            create_default_config=cfg.create_default_metadata,
-        )
         client = VideoWsClient(
             server_service=server_service,
             ws_url=derive_video_ws_url(cfg.server_url),
@@ -171,7 +176,8 @@ async def async_main():
             _ = logger.exception("rclpy couldn't be enabled")
 
         local = create_local(config.local_strategy, registry, executor)
-        remote = create_remote(config.remote_strategy, registry)
+        server_service = create_server_service(config)
+        remote = create_remote(config.remote_strategy, registry, server_service)
 
 
         core = MicroCore(
@@ -184,7 +190,7 @@ async def async_main():
         if executor is not None:
             async with asyncio.TaskGroup() as tg:
                 _ = tg.create_task(core.run())
-                _ = tg.create_task(run_camera_pipeline(config, executor))
+                _ = tg.create_task(run_camera_pipeline(config, executor, server_service))
                 _ = tg.create_task(spin_executor(executor))
         else:
             await core.run()

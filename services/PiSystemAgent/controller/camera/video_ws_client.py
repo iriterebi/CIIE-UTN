@@ -2,10 +2,10 @@
 
 Canal separado de WsStrategy/MicroCore (ver
 docs/superpowers/specs/2026-08-20-camera-video-webclient-design.md):
-push-only, binario, no pasa por el pipe JSON-RPC. Gestiona sus propias
-credenciales con su propia instancia de ServerServices — no reutiliza la
-de WsStrategy (ver ARQUITECTURA.md: "Cada strategy debe pedir sus propias
-credenciales").
+push-only, binario, no pasa por el pipe JSON-RPC. Recibe la instancia de
+ServerServices compartida del proceso (la crea main.async_main): con una
+instancia propia registraba y hacía handshake en paralelo con WsStrategy
+(500 en la API por UniqueViolation; riesgo de generar credenciales distintas).
 """
 
 import asyncio
@@ -95,6 +95,4 @@ class VideoWsClient:
 
     async def _authenticate(self) -> None:
         """Ejecuta registro + handshake HTTP. Espera hasta ser aprobado (cancelable)."""
-        await asyncio.to_thread(self._server_service.load_config)
-        if not await self._server_service.connect_with_retry():
-            raise OSError("VideoWsClient: no se pudo autenticar con el servidor.")
+        _ = await self._server_service.authenticate()

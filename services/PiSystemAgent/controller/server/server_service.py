@@ -10,6 +10,7 @@ import secrets
 import string
 import json
 import logging
+import time
 import uuid
 from datetime import datetime
 from urllib.parse import urljoin
@@ -41,9 +42,21 @@ class RobotCredentials:
 
 
 class ServerServices:
+    """Fuente única de identidad y credenciales del robot frente a la API.
+
+    Hay UNA instancia por proceso (se crea en `main.async_main`) compartida por
+    `WsStrategy` y el pipeline de video. `authenticate()` serializa con un lock la
+    carga/generación de metadata, el registro y el handshake: con dos instancias
+    (o sin lock) ambos consumidores registraban a la vez → 500 por UniqueViolation
+    en la API, y en una Pi nueva podían generar credenciales distintas.
+    """
+
     base_url: str
     _identity: RobotIdentity | None = None
     credentials: RobotCredentials | None = None
+
+    # Margen antes del vencimiento para considerar el token como vencido.
+    _TOKEN_EXPIRY_MARGIN_SECONDS = 30
 
 
     def __init__(self, *,
@@ -59,6 +72,38 @@ class ServerServices:
         self.metadata_file = metadata_file
         self._create_default_config = create_default_config
         self.logger = logging.getLogger(__name__)
+
+        self._auth_lock = asyncio.Lock()
+        self._config_loaded = False
+        self._registered = False
+        self._credentials_obtained_at: float | None = None
+
+    def _credentials_are_fresh(self) -> bool:
+        if self.credentials is None or self._credentials_obtained_at is None:
+            return False
+        age = time.monotonic() - self._credentials_obtained_at
+        return age < self.credentials.access_token.expires_in - self._TOKEN_EXPIRY_MARGIN_SECONDS
+
+    async def authenticate(self, base_delay: int = 5, max_delay: int = 300) -> RobotCredentials:
+        """Devuelve credenciales válidas; hace load_config/registro/handshake una sola vez.
+
+        Los llamadores concurrentes esperan el lock: mientras el robot está pendiente
+        de aprobación hay un único loop de reintentos, y al salir los demás reutilizan
+        el token si sigue vigente (reconexiones por corte de red no repiten handshake).
+        """
+        async with self._auth_lock:
+            if self._credentials_are_fresh():
+                assert self.credentials is not None
+                return self.credentials
+
+            if not self._config_loaded:
+                await asyncio.to_thread(self.load_config)
+                self._config_loaded = True
+
+            if not await self.connect_with_retry(base_delay=base_delay, max_delay=max_delay):
+                raise OSError("No se pudo establecer conexión con el servidor.")
+            assert self.credentials is not None
+            return self.credentials
 
     def load_config(self) -> None:
         """Carga credenciales desde el archivo de metadata, o genera uno por defecto."""
@@ -145,9 +190,8 @@ class ServerServices:
 
         json = response.json()
 
-        print(json)
-
         self.credentials = TypeAdapter(RobotCredentials).validate_python(json)
+        self._credentials_obtained_at = time.monotonic()
 
 
         self.logger.info("Conexion exitosa con el servidor.")
@@ -160,11 +204,16 @@ class ServerServices:
         HTTP bloqueantes van a un thread. Un `time.sleep` dentro del executor
         dejaba threads dormidos (hasta `max_delay`) que retenían el cierre de
         `asyncio.run` → `docker stop` terminaba en SIGKILL.
-        """
-        _ = await asyncio.to_thread(self.register)
 
+        El registro se hace una vez por proceso; si falla (red caída, 5xx) se
+        reintenta en cada vuelta en lugar de quedar haciendo handshakes contra un
+        robot que la API no conoce.
+        """
         attempt = 0
         while True:
+            if not self._registered:
+                self._registered = await asyncio.to_thread(self.register)
+
             status_code = await asyncio.to_thread(self.connect)
 
             if status_code == 200:

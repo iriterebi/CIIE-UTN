@@ -6,6 +6,7 @@ import pytest
 
 from controller.strategy.remote import ws_strategy
 from controller.strategy.remote.ws_strategy import WsStrategy
+from controller.server.server_service import ServerServices
 
 
 class _FakeConnection:
@@ -33,7 +34,10 @@ class _FakeConnection:
 def _make_strategy():
     return WsStrategy(
         server_url="http://api.example/m2m/robot/",
-        metadata_file="/tmp/unused-robot-metadata.json",
+        server_service=ServerServices(
+            base_url="http://api.example/m2m/robot/",
+            metadata_file="/tmp/unused-robot-metadata.json",
+        ),
     )
 
 

@@ -60,15 +60,11 @@ class WsStrategy(Strategy):
         self,
         *,
         server_url: str,
-        metadata_file: str,
-        create_default_metadata: bool = False,
+        server_service: ServerServices,
     ):
         self._ws_url: str = _derive_ws_url(server_url)
-        self._server_service: ServerServices = ServerServices(
-            base_url=server_url,
-            metadata_file=metadata_file,
-            create_default_config=create_default_metadata,
-        )
+        # Instancia compartida con el pipeline de video (ver ServerServices).
+        self._server_service: ServerServices = server_service
         self._ws: ClientConnection | None = None
         self._credentials: RobotCredentials | None = None
 
@@ -154,10 +150,7 @@ class WsStrategy(Strategy):
 
     async def _authenticate(self) -> None:
         """Ejecuta registro + handshake HTTP. Espera hasta ser aprobado (cancelable)."""
-        await asyncio.to_thread(self._server_service.load_config)
-        if not await self._server_service.connect_with_retry():
-            raise EnvironmentError("No se pudo establecer conexión con el servidor.")
-        self._credentials = self._server_service.credentials
+        self._credentials = await self._server_service.authenticate()
 
     async def _connect_ws(self) -> None:
         """Conecta al WS de la API y completa el handshake de autenticación."""
