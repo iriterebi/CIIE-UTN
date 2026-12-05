@@ -2,7 +2,7 @@
 
 > [Leer en español](./README.es.md)
 
-A university project for remote control of robots in laboratories. Users interact through a web frontend, which communicates with a Python backend (FastAPI) that bridges to robots managed via ROS.
+A university project for remote control of robots in laboratories. Users interact through a web frontend, which communicates with a Python backend (FastAPI) that talks directly to each robot over WebSocket.
 
 ## Table of Contents
 
@@ -28,33 +28,33 @@ A university project for remote control of robots in laboratories. Users interac
 For a detailed description of the system architecture, communication flows, data model, and deployment, see [Documents/arquitectura.md](./Documents/arquitectura.md).
 
 ```
-[Frontend] → [API (FastAPI)] → [ROS] → [RaspberryPi] → [Arduino/Robot]
-                  ↕
-              [PostgreSQL]
+[Frontend] ←WS→ [API (FastAPI)] ←WS→ [RaspberryPi] → [Arduino/Robot]
+                       ↕
+                  [PostgreSQL]
 ```
 
 ## Project Structure
 
 | Directory | Status | Description |
 |-----------|--------|-------------|
-| `Api/` | Active (WIP) | FastAPI backend — main system entry point |
-| `RaspberryPi/` | Active | Robot-side controller (behavior + communication) |
-| `Db/` | Active | PostgreSQL schema, migrations (dbmate), seed data |
-| `Arduino/` | Active | Robot firmware (7-servo arm control) |
+| `services/Api/` | Active (WIP) | FastAPI backend — main system entry point |
+| `services/RaspberryPi/` | Active | Robot-side controller (behavior + communication) |
+| `services/Db/` | Active | PostgreSQL schema, migrations (dbmate), seed data |
+| `services/Arduino/` | Active | Robot firmware (7-servo arm control) |
+| `services/WebClient/` | Active | Vue 3 + TypeScript + PicoCSS frontend |
+| `services/Proxy/` | Active | nginx reverse proxy — single entry point for the deployment server |
+| `packages/contract/` | Active | Shared data contracts (pydantic.dataclasses) |
+| `quadlets/` | Active | Production deployment with Podman Quadlets — systemd unit files, deploy script |
 | `ros_tryouts/` | Active | ROS 2 workspace for robot management |
 | `Documents/` | Active | General system documentation |
-| `WebClient/` | Active | Vue 3 + TypeScript + PicoCSS frontend |
-| `RosBridge/` | Active | rosbridge_suite — WebSocket/JSON bridge between API and ROS 2 |
-| `Proxy/` | Active | nginx reverse proxy — single entry point for the deployment server (installed on host, not Docker) |
-| `quadlets/` | Active | Production deployment with Podman Quadlets — systemd unit files, deploy script |
 
 ## Tech Stack
 
-- **Backend**: Python 3.13.7+, FastAPI, SQLModel
+- **Backend**: Python 3.14+, FastAPI, SQLModel
 - **Database**: PostgreSQL 17.5
 - **Auth**: JWT (HS256) + bcrypt
 - **Frontend**: Vue 3, TypeScript, Vite, PicoCSS
-- **Real-time**: WebSockets + ROS 2 via RosBridge
+- **Real-time**: direct WebSockets (user↔API↔Pi)
 - **Protocol**: JSON-RPC 2.0 (robot commands)
 - **Package manager**: uv (workspace)
 - **Deployment**: Docker Compose (dev), Podman Quadlets (prod)
@@ -64,7 +64,7 @@ For a detailed description of the system architecture, communication flows, data
 
 ### Prerequisites
 
-- Python 3.13.7+
+- Python 3.14+
 - uv package manager
 - Docker & Docker Compose
 
@@ -77,7 +77,7 @@ docker network create ciie-test
 ### 2. Start the database
 
 ```bash
-cd Db
+cd services/Db
 make up_db.dev.detached    # Start PostgreSQL in background
 make migrate_db            # Run migrations
 make seed_apply            # Apply seed data
@@ -86,22 +86,14 @@ make seed_apply            # Apply seed data
 ### 3. Start the API
 
 ```bash
-cd Api
+cd services/Api
 make up_dev
 ```
 
-### 4. Start RosBridge
+### 4. Start the frontend
 
 ```bash
-cd RosBridge
-make build                # Build the Docker image (first time)
-make up                   # Start rosbridge (foreground)
-```
-
-### 5. Start the frontend
-
-```bash
-cd WebClient
+cd services/WebClient
 npm install
 npm run dev               # Vite dev server on :5173
 ```
@@ -120,10 +112,9 @@ npm run dev               # Vite dev server on :5173
 **Api** (required):
 - `POSTGRES_PASSWORD`, `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_URL`
 - `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`
-- `ROSBRIDGE_URL` (e.g. `ws://rosbridge:9090`)
 
 **RaspberryPi** (`.env.defaults` has defaults):
-- `SERVER_URL`, `ROSBRIDGE_URL`, `ARDUINO_PORT`, `MOCK_ROBOT`, `CREATE_DEFAULT_METADATA`
+- `SERVER_URL`, `MOCK_ROBOT`, `CREATE_DEFAULT_METADATA`
 
 See each subproject's README for details.
 
