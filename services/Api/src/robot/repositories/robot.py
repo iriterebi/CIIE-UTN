@@ -37,6 +37,10 @@ class RobotRepository:
         self.db_session.refresh(robot)
         return robot
 
+    def rollback(self) -> None:
+        """Descarta la transacción fallida para que la sesión vuelva a ser usable."""
+        self.db_session.rollback()
+
     @contextmanager
     def transaction(self, nested: bool = False):
         tx = self.db_session.begin(nested=nested)

@@ -7,6 +7,7 @@ from src.robot.entities.robot import Robot, RobotInput, RobotStatus, RobotRegist
 from src.robot.entities.errors import RobotNotFoundException, InvalidRobotStatusException
 from fastapi import HTTPException
 from jwt import InvalidTokenError
+from sqlalchemy.exc import IntegrityError
 
 
 @pytest.fixture
@@ -131,6 +132,31 @@ class TestRegisterRobot:
         assert result == existing
         encryption_service.encrypt_psw.assert_not_called()
         repository.save.assert_not_called()
+
+    def test_carrera_unique_violation_devuelve_el_existente(self, service, repository):
+        # Dos registros concurrentes: ambos ven "no existe", el insert de este choca
+        # con la constraint única porque el otro ya lo insertó.
+        winner = _make_robot()
+        repository.get_by_external_identifier.side_effect = [None, winner]
+        repository.save.side_effect = IntegrityError("INSERT", {}, Exception("UniqueViolation"))
+
+        registration = RobotRegistrationInput(external_identifier=uuid4(), psw="password")
+
+        result = service.register_robot(registration)
+
+        assert result == winner
+        repository.rollback.assert_called_once()
+
+    def test_integrity_error_sin_robot_existente_se_propaga(self, service, repository):
+        # Si tras el rollback no aparece el robot, el IntegrityError era otra cosa.
+        repository.get_by_external_identifier.return_value = None
+        repository.save.side_effect = IntegrityError("INSERT", {}, Exception("otra"))
+
+        registration = RobotRegistrationInput(external_identifier=uuid4(), psw="password")
+
+        with pytest.raises(IntegrityError):
+            service.register_robot(registration)
+        repository.rollback.assert_called_once()
 
 
 class TestApproveRobot:

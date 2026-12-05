@@ -3,6 +3,7 @@ from uuid import UUID as PythonUUID
 
 from fastapi import Depends, HTTPException
 from jwt import InvalidTokenError
+from sqlalchemy.exc import IntegrityError
 
 from ..entities.errors import RobotNotFoundException, InvalidRobotStatusException
 from ...auth.services import EncryptionServiceDep
@@ -63,7 +64,18 @@ class RobotService:
             "status": RobotStatus.PENDING_APPROVAL,
             "name": None,
         })
-        return self.repository.save(robot)
+        try:
+            return self.repository.save(robot)
+        except IntegrityError:
+            # Carrera: otro request registró el mismo external_identifier entre el
+            # check y el insert (UniqueViolation). El registro es idempotente, así
+            # que devolvemos el que ganó en lugar de un 500.
+            self.repository.rollback()
+            existing = self.get_robot_by_external_identifier(
+                str(registration.external_identifier))
+            if existing is None:
+                raise
+            return existing
 
     def approve_robot(self, robot_id: PythonUUID, approval: RobotApprovalInput) -> Robot:
         robot = self.get_robot_by_id(robot_id)
