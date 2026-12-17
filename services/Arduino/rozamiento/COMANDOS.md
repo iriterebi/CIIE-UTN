@@ -4,7 +4,7 @@ Manual de uso para el equipo: qué comandos acepta cada código de robot.
 
 El firmware no describe sus comandos. Al arrancar se identifica con un código
 (`robot=<código>`) y la Raspberry Pi lo traduce a los comandos aceptados con el archivo
-`services/PiRobotDriver/robots.toml` del repo `labs-remoto`. **Lo que manda es ese
+[`services/PiRobotDriver/robots.toml`](../../PiRobotDriver/robots.toml). **Lo que manda es ese
 archivo**; este manual es la referencia, y los dos tienen que coincidir.
 
 ## Regla de versión

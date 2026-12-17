@@ -1,6 +1,6 @@
 """Protocolo serial del firmware MRUV → contrato: telemetría y traducción de comandos.
 
-Firmware de referencia: lab2/Arduino/rozamiento/src/main.cpp (otro repo). Las
+Firmware de referencia: services/Arduino/rozamiento/src/main.cpp. Las
 capabilities salen del código de robot (`robot_catalog`, `robot_identity`). Puro: no
 importa rclpy ni serial, para poder testearlo en el host.
 """

@@ -4,6 +4,8 @@
 
 Firmware nativo para el brazo robótico. Se ejecuta en una placa Arduino y controla 7 servos mediante señales PWM.
 
+> El firmware del experimento de rozamiento (MRUV) está en [`rozamiento/`](rozamiento/): un proyecto PlatformIO para Arduino Uno que controla un motor DC con un L298N y lee un sensor IR. Se compila y flashea con PlatformIO (`pio run -t upload`). Sus comandos están en [`rozamiento/COMANDOS.md`](rozamiento/COMANDOS.md). Este README describe el firmware del brazo.
+
 ## Hardware
 
 El brazo robótico consta de 7 servomotores, cada uno controlando una articulación diferente:

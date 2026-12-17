@@ -1,5 +1,5 @@
 # Código que anuncia el firmware (robot=<código>) → comandos que acepta.
-# Manual de uso: lab2/Arduino/rozamiento/COMANDOS.md
+# Manual de uso: services/Arduino/rozamiento/COMANDOS.md
 #
 # Si cambia el conjunto de comandos de un firmware, cambia su código (MRUV1 → MRUV2):
 # agregar una entrada nueva acá y una sección nueva en el manual. Las entradas viejas
