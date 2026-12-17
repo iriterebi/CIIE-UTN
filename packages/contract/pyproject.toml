@@ -1,0 +1,19 @@
+[project]
+name = "ciie-remote-lab-contract"
+version = "0.1.0"
+description = "Contratos de datos compartidos entre Api, PiSystemAgent y PiRobotDriver"
+requires-python = ">=3.14"
+dependencies = ["pydantic>=2.12"]
+
+[dependency-groups]
+dev = ["pytest>=8.3.0"]
+
+[build-system]
+requires = ["uv_build>=0.8,<1"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "contract"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

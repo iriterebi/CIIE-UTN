@@ -1,0 +1,16 @@
+# Código que anuncia el firmware (robot=<código>) → comandos que acepta.
+# Manual de uso: lab2/Arduino/rozamiento/COMANDOS.md
+#
+# Si cambia el conjunto de comandos de un firmware, cambia su código (MRUV1 → MRUV2):
+# agregar una entrada nueva acá y una sección nueva en el manual. Las entradas viejas
+# pueden quedar para firmwares anteriores.
+#
+# Mini-lenguaje de cada comando:
+#   literal:         restart
+#   toggle:          <toggle:start|stop>play   (play es la etiqueta, no se envía)
+#   literal tipado:  <type:ufloat>motor_speed  (por serial va sólo el valor; tipos: uint, float, ufloat)
+# "robot" está reservado: es la consulta interna del código.
+
+[robots.MRUV1]
+kind = "mruv"
+commands = ["restart", "<toggle:start|stop>play", "<type:ufloat>motor_speed"]
