@@ -15,7 +15,7 @@ Proyecto universitario (CIIE) para el control remoto de robots en laboratorios. 
 - **services/WebClient/**: Frontend Vue 3 + TypeScript + PicoCSS — SPA servida con nginx
 - **services/Api/**: Backend FastAPI — punto de entrada principal al sistema. Maneja auth, sesiones, comunicación WebSocket con usuarios y conexión WebSocket directa con cada Pi (sin intermediarios)
 - **services/RaspberryPi/**: Corre en cada robot. Se auto-registra en la API y mantiene un WebSocket directo a `/m2m/robot/connect` para recibir comandos y publicar respuestas/estado. Controla el robot a través del agente ROS 2 local (o mock en modo demo)
-- **services/Arduino/**: Firmware nativo del brazo robótico (control de 7 servos)
+- **services/Arduino/**: Firmware nativo de los robots: el brazo robótico (7 servos, en la raíz) y el experimento de rozamiento MRUV (`rozamiento/`, proyecto PlatformIO; comandos en `rozamiento/COMANDOS.md`)
 - **services/Db/**: Esquema PostgreSQL 17.5, migraciones (dbmate) y datos semilla
 - **services/Proxy/**: Configuración de nginx como reverse proxy principal. En dev se instala en el host; en prod corre containerizado via quadlet. Punto de entrada para todo el tráfico — proxea la SPA, API y rutas WS, restringe rutas internas (`/m2m`) a intranet
 - **packages/contract/**: contratos de datos compartidos entre Api, PiSystemAgent y PiRobotDriver; genera los tipos TS del WebClient (`make contract.ts`)
@@ -84,7 +84,7 @@ ROS 2 **no es** el bus de comunicación API↔robot. Tras el refactor en `raspi-
 │   │   ├── nginx.container.conf  # Config para contenedor (producción)
 │   │   └── Dockerfile        # nginx:alpine con config de producción
 │   ├── WebClient/            # Frontend Vue 3 + TypeScript + PicoCSS (activo)
-│   └── Arduino/              # Firmware del robot (activo)
+│   └── Arduino/              # Firmware de los robots: brazo y rozamiento/ (activo)
 ├── packages/contract/        # Contratos de datos compartidos (pydantic.dataclasses) — ver su README
 ├── quadlets/                 # Deploy de producción con Podman Quadlets (activo)
 │   ├── *.container           # Definición de cada servicio

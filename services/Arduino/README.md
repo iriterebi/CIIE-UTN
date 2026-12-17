@@ -4,6 +4,8 @@
 
 Native firmware for the robotic arm. Runs on an Arduino board and controls 7 servos via PWM signals.
 
+> The firmware for the friction experiment (MRUV) lives in [`rozamiento/`](rozamiento/): a PlatformIO project for Arduino Uno that drives a DC motor through an L298N and reads an IR sensor. Build and flash it with PlatformIO (`pio run -t upload`). Its commands are documented in [`rozamiento/COMANDOS.md`](rozamiento/COMANDOS.md) (in Spanish). This README covers the arm firmware.
+
 ## Hardware
 
 The robotic arm consists of 7 servo motors, each controlling a different joint:

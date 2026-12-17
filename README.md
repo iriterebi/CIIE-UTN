@@ -40,7 +40,7 @@ For a detailed description of the system architecture, communication flows, data
 | `services/Api/` | Active (WIP) | FastAPI backend — main system entry point |
 | `services/RaspberryPi/` | Active | Robot-side controller (behavior + communication) |
 | `services/Db/` | Active | PostgreSQL schema, migrations (dbmate), seed data |
-| `services/Arduino/` | Active | Robot firmware (7-servo arm control) |
+| `services/Arduino/` | Active | Robot firmware: 7-servo arm and the friction experiment (MRUV, in `rozamiento/`) |
 | `services/WebClient/` | Active | Vue 3 + TypeScript + PicoCSS frontend |
 | `services/Proxy/` | Active | nginx reverse proxy — single entry point for the deployment server |
 | `packages/contract/` | Active | Shared data contracts (pydantic.dataclasses) |

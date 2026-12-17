@@ -150,7 +150,9 @@ Usuario ──WS──► API ──WS──► RaspberryPi
 
 - **Directorio**: `services/Arduino/`
 - **Tecnología**: Arduino C++
-- **Responsabilidad**: Control directo del hardware — 7 servomotores del brazo robótico (base, cuerpo, hombro, brazo, antebrazo×2, mano)
+- **Responsabilidad**: Control directo del hardware. Hay un firmware por robot:
+  - Brazo robótico (raíz del directorio): 7 servomotores (base, cuerpo, hombro, brazo, antebrazo×2, mano)
+  - Experimento de rozamiento MRUV (`rozamiento/`, proyecto PlatformIO): motor DC con un L298N y sensor IR. Comandos en `rozamiento/COMANDOS.md`
 - **Comunicación**: Serial USB con la RaspberryPi
 
 ---

@@ -40,7 +40,7 @@ Para una descripción detallada de la arquitectura del sistema, flujos de comuni
 | `services/Api/` | Activo (WIP) | Backend FastAPI — punto de entrada principal al sistema |
 | `services/RaspberryPi/` | Activo | Controlador del lado del robot (comportamiento + comunicación) |
 | `services/Db/` | Activo | Esquema PostgreSQL, migraciones (dbmate), datos semilla |
-| `services/Arduino/` | Activo | Firmware del robot (control de brazo con 7 servos) |
+| `services/Arduino/` | Activo | Firmware de los robots: brazo con 7 servos y experimento de rozamiento (MRUV, en `rozamiento/`) |
 | `services/WebClient/` | Activo | Frontend Vue 3 + TypeScript + PicoCSS |
 | `services/Proxy/` | Activo | Reverse proxy nginx — punto de entrada único del servidor de despliegue |
 | `packages/contract/` | Activo | Contratos de datos compartidos (pydantic.dataclasses) |
